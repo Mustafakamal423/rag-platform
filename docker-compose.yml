@@ -1,0 +1,15 @@
+# Qdrant runs as its own server; the app talks to it through QDRANT_URL.
+# Set GEMINI_API_KEY in your shell or a .env file to enable generated answers (otherwise extractive fallback).
+services:
+  qdrant:
+    image: qdrant/qdrant:latest
+    volumes: ["qdrant:/qdrant/storage"]
+  api:
+    build: .
+    ports: ["8000:8000"]
+    environment:
+      QDRANT_URL: http://qdrant:6333
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    volumes: ["data:/data", "models:/models"]
+    depends_on: [qdrant]
+volumes: {qdrant: {}, data: {}, models: {}}

@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+qdrant-client
+fastembed
+pypdf
+python-docx
+openpyxl
+python-multipart
+numpy

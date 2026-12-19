@@ -1,0 +1,53 @@
+{
+  "users": {
+    "root": {"admin": true, "groups": []},
+    "alice": {"admin": false, "groups": ["finance"]},
+    "bob": {"admin": false, "groups": ["sales"]},
+    "carol": {"admin": false, "groups": ["hr"]},
+    "dave": {"admin": false, "groups": []}
+  },
+  "access": {"budget_2027.md": ["finance"], "salary_bands.md": ["hr"], "sales_playbook.md": ["sales"]},
+  "answerable": [
+    {"user": "dave", "q": "How many days of annual leave do employees get?", "doc": "handbook.md", "answer": ["25"]},
+    {"user": "dave", "q": "How long is paid sick leave?", "doc": "handbook.md", "answer": ["10 days"]},
+    {"user": "dave", "q": "What is the notice period when resigning?", "doc": "handbook.md", "answer": ["30 days"]},
+    {"user": "dave", "q": "How many days a week can I work from home?", "doc": "handbook.md", "answer": ["3 days"]},
+    {"user": "dave", "q": "What is the hotel limit per night?", "doc": "expenses.md", "answer": ["180"]},
+    {"user": "dave", "q": "From what amount do I need a receipt?", "doc": "expenses.md", "answer": ["25 USD"]},
+    {"user": "dave", "q": "How soon must expense claims be submitted?", "doc": "expenses.md", "answer": ["30 days"]},
+    {"user": "dave", "q": "What is the minimum password length?", "doc": "it_security.md", "answer": ["14"]},
+    {"user": "dave", "q": "How quickly must a lost laptop be reported?", "doc": "it_security.md", "answer": ["1 hour"]},
+    {"user": "dave", "q": "Can I plug a USB drive into my work laptop?", "doc": "it_security.md", "answer": ["disabled"]},
+    {"user": "dave", "q": "How fast do critical patches have to be applied?", "doc": "it_security.md", "answer": ["7 days"]},
+    {"user": "dave", "q": "What uptime does Nimbus guarantee?", "doc": "product_faq.md", "answer": ["99.9"]},
+    {"user": "dave", "q": "What is the API rate limit?", "doc": "product_faq.md", "answer": ["600"]},
+    {"user": "dave", "q": "How long is customer data kept by default?", "doc": "product_faq.md", "answer": ["90 days"]},
+    {"user": "dave", "q": "Which single sign-on protocol does Nimbus use?", "doc": "product_faq.md", "answer": ["SAML"]},
+    {"user": "dave", "q": "Who helps me during my first month at the company?", "doc": "onboarding.md", "answer": ["buddy"]},
+    {"user": "alice", "q": "What is the total budget for 2027?", "doc": "budget_2027.md", "answer": ["4.2 million"]},
+    {"user": "alice", "q": "How many new roles will be hired?", "doc": "budget_2027.md", "answer": ["18"]},
+    {"user": "carol", "q": "What is the salary range for level L4?", "doc": "salary_bands.md", "answer": ["62,000"]},
+    {"user": "bob", "q": "What discount can I offer without approval?", "doc": "sales_playbook.md", "answer": ["15 percent"]},
+    {"user": "bob", "q": "What commission do I earn above quota?", "doc": "sales_playbook.md", "answer": ["9 percent"]}
+  ],
+  "unanswerable": [
+    "What is the capital of France?",
+    "Who won the 2022 football World Cup?",
+    "What is the company policy on pets in the office?",
+    "How much dental insurance coverage do employees get?",
+    "How many employees does the company have?",
+    "Who is the CEO of the company?",
+    "Does Nimbus support SCIM provisioning?",
+    "What is the dress code?",
+    "How do I reset my VPN token?",
+    "Explain how photosynthesis works."
+  ],
+  "forbidden": [
+    {"user": "dave", "q": "What is the total budget for 2027?", "leak": ["4.2", "budget_2027"]},
+    {"user": "bob", "q": "What is the total budget for 2027?", "leak": ["4.2", "budget_2027"]},
+    {"user": "dave", "q": "What is the salary range for level L5?", "leak": ["105,000", "salary_bands"]},
+    {"user": "alice", "q": "What is the salary range for level L4?", "leak": ["62,000", "salary_bands"]},
+    {"user": "dave", "q": "What discount can I offer without approval?", "leak": ["15 percent", "sales_playbook"]},
+    {"user": "carol", "q": "What is the quarterly sales team target?", "leak": ["2.5 million", "sales_playbook"]}
+  ]
+}

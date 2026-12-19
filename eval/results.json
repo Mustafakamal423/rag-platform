@@ -1,0 +1,35 @@
+{
+  "dataset": "BEIR SciFact",
+  "queries": 300,
+  "documents": 5183,
+  "results": {
+    "bm25": {
+      "ndcg@10": 0.6787,
+      "recall@10": 0.8163,
+      "mrr@10": 0.64,
+      "latency_p50_ms": 10.3,
+      "latency_p95_ms": 17.4
+    },
+    "vector": {
+      "ndcg@10": 0.7201,
+      "recall@10": 0.8452,
+      "mrr@10": 0.6846,
+      "latency_p50_ms": 60.1,
+      "latency_p95_ms": 75.0
+    },
+    "hybrid": {
+      "ndcg@10": 0.7353,
+      "recall@10": 0.8629,
+      "mrr@10": 0.6998,
+      "latency_p50_ms": 76.6,
+      "latency_p95_ms": 101.4
+    },
+    "hybrid_rerank": {
+      "ndcg@10": 0.6784,
+      "recall@10": 0.8296,
+      "mrr@10": 0.6386,
+      "latency_p50_ms": 1890.9,
+      "latency_p95_ms": 2513.9
+    }
+  }
+}

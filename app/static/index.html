@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Knowledge Platform</title>
+<style>
+ :root{--ink:#1a1a1a;--muted:#666;--line:#d8dde3;--accent:#1f5f8b;--bg:#f6f8fa}
+ *{box-sizing:border-box} body{font:15px/1.5 system-ui,sans-serif;margin:0;color:var(--ink);background:var(--bg)}
+ header{background:#fff;border-bottom:1px solid var(--line);padding:10px 20px;display:flex;gap:12px;align-items:center}
+ header h1{font-size:17px;margin:0;flex:1} input,button,select{font:inherit;padding:6px 10px;border:1px solid var(--line);border-radius:6px}
+ button{background:var(--accent);color:#fff;border-color:var(--accent);cursor:pointer} button.ghost{background:#fff;color:var(--ink)}
+ main{display:grid;grid-template-columns:320px 1fr;gap:16px;max-width:1100px;margin:16px auto;padding:0 16px}
+ section{background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px} h2{font-size:14px;margin:0 0 10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+ .doc{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:13px}
+ .msg{margin:12px 0;padding:10px 12px;border-radius:8px;background:var(--bg);white-space:pre-wrap}.msg.user{background:#e8f1f8}
+ .cite{font-size:12px;color:var(--muted);border-left:3px solid var(--accent);padding-left:8px;margin:6px 0}
+ .warn{color:#9a3412;font-size:12px}.row{display:flex;gap:8px}.row input{flex:1} pre{font-size:12px;overflow:auto}
+</style></head><body>
+<header><h1>Enterprise Knowledge Platform</h1>
+ <input id="key" type="password" placeholder="API key" size="28"><button class="ghost" id="save">Use key</button></header>
+<main>
+ <div><section><h2>Documents</h2>
+   <input id="file" type="file"><input id="groups" placeholder="groups (comma separated, empty = everyone)" style="width:100%;margin:6px 0">
+   <button id="upload">Upload</button> <span id="upmsg" class="warn"></span><div id="docs"></div></section>
+  <section style="margin-top:16px"><h2>Analytics</h2><button class="ghost" id="refresh">Refresh</button><pre id="stats"></pre></section></div>
+ <section><h2>Ask</h2><div id="chat"></div>
+  <div class="row"><input id="q" placeholder="Ask a question about your documents"><button id="ask">Ask</button></div></section>
+</main>
+<script>
+const $=id=>document.getElementById(id); let conv=null;
+const H=()=>({'X-API-Key':localStorage.getItem('kp_key')||''});
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e};
+async function api(path,opt={}){const r=await fetch(path,{...opt,headers:{...H(),...(opt.headers||{})}});
+  const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.detail||r.statusText);return d}
+$('key').value=localStorage.getItem('kp_key')||'';
+$('save').onclick=()=>{localStorage.setItem('kp_key',$('key').value.trim());load()};
+async function load(){try{const d=await api('/api/documents');$('docs').replaceChildren(...d.map(x=>{
+  const r=el('div','doc');r.append(el('span','',x.title+' ('+x.chunks+')'),el('span','',x.public?'everyone':x.groups));return r}))}catch(e){$('docs').textContent=e.message}}
+$('upload').onclick=async()=>{const f=$('file').files[0];if(!f)return;const fd=new FormData();fd.append('file',f);fd.append('groups',$('groups').value);
+  $('upmsg').textContent='uploading...';try{const d=await api('/api/documents',{method:'POST',body:fd});$('upmsg').textContent=d.chunks+' chunks indexed';load()}catch(e){$('upmsg').textContent=e.message}};
+async function ask(){const q=$('q').value.trim();if(!q)return;$('q').value='';$('chat').append(el('div','msg user',q));
+  const wait=el('div','msg','...');$('chat').append(wait);
+  try{const d=await api('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q,conversation_id:conv})});
+   conv=d.conversation_id;wait.textContent=d.answer;
+   if(d.flagged)wait.append(el('div','warn','Some statements may not be fully supported by the sources. Please verify.'));
+   d.citations.forEach(c=>wait.append(el('div','cite','['+c.n+'] '+c.title+(c.page?' p.'+c.page:'')+(c.section?' - '+c.section:'')+': '+c.snippet)));
+   const fb=el('div');[['👍',1],['👎',-1]].forEach(([t,v])=>{const b=el('button','ghost',t);b.onclick=()=>api('/api/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query_id:d.query_id,rating:v})}).then(()=>b.textContent='✓');fb.append(b,' ')});wait.append(fb);
+  }catch(e){wait.textContent=e.message}}
+$('ask').onclick=ask;$('q').onkeydown=e=>{if(e.key==='Enter')ask()};
+$('refresh').onclick=async()=>{try{$('stats').textContent=JSON.stringify(await api('/api/analytics'),null,1)}catch(e){$('stats').textContent=e.message}};
+if(localStorage.getItem('kp_key'))load();
+</script></body></html>

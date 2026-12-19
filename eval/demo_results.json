@@ -1,0 +1,38 @@
+{
+  "generator": "extractive (no LLM)",
+  "retrieval": {
+    "questions": 21,
+    "hit@1": 1.0,
+    "hit@3": 1.0,
+    "hit@6": 1.0
+  },
+  "abstention": {
+    "threshold": -0.24,
+    "tuned_on": 19,
+    "scored_on": 18,
+    "tuning_set_balanced_accuracy": 1.0,
+    "held_out_balanced_accuracy": 0.95,
+    "held_out_answers_when_answerable": 0.9,
+    "held_out_abstains_when_not": 1.0,
+    "untuned_default_(-6.0)_all_questions_balanced_accuracy": 0.938,
+    "chosen_threshold_all_questions_balanced_accuracy": 0.976
+  },
+  "answers": {
+    "answerable": 21,
+    "correct": 19,
+    "wrong": 0,
+    "wrongly_abstained": 2,
+    "unanswerable": 10,
+    "correctly_abstained": 10,
+    "restricted_questions": 6,
+    "restricted_abstained": 6,
+    "PERMISSION_LEAKS": 0,
+    "latency_ms_p50": 267.6,
+    "latency_ms_p95": 342.7
+  },
+  "hallucination_check": {
+    "faithful_answers_wrongly_flagged": "1/21",
+    "invented_sentence_caught": "21/21",
+    "changed_number_caught": "17/18"
+  }
+}

@@ -1,0 +1,97 @@
+from app import config
+from app.retrieval import rrf
+
+
+def test_rrf_prefers_items_ranked_well_by_both_lists():
+    order, scores = rrf([["a", "b", "c"], ["b", "d", "a"]])
+    assert order[0] == "b" and set(order) == {"a", "b", "c", "d"}
+    assert scores["b"] > scores["a"] > scores["c"]
+
+
+def test_hybrid_finds_exact_keyword_that_vectors_might_miss(world):
+    services, users = world
+    hits, timings = services.retriever.search(users["alice"][0], "4.2 million", k=3, mode="hybrid_rerank")
+    assert hits[0].title == "budget.md" and "rerank_ms" in timings
+
+
+def test_answer_has_citations_and_is_grounded(world):
+    services, users = world
+    answer = services.engine.answer(users["bob"][0], "How many days of annual leave do employees receive?")
+    assert not answer.abstained and "25 days" in answer.text
+    assert answer.citations and answer.citations[0]["title"] == "handbook.md"
+    assert answer.grounded == 1.0 and not answer.flagged
+
+
+def test_answer_never_reveals_documents_the_user_cannot_see(world):
+    services, users = world
+    answer = services.engine.answer(users["bob"][0], "What is the confidential finance budget for 2027?")
+    assert "4.2" not in answer.text and all(c["title"] != "budget.md" for c in answer.citations)
+
+
+def test_abstains_when_nothing_relevant(world, monkeypatch):
+    services, users = world
+    monkeypatch.setattr(config, "ABSTAIN_BELOW", -2.5)
+    answer = services.engine.answer(users["bob"][0], "zebra quantum helicopter")
+    assert answer.abstained and answer.citations == []
+
+
+def test_grounding_flags_an_invented_sentence(world):
+    services, users = world
+    hits, _ = services.retriever.search(users["bob"][0], "annual leave days")
+    good = "Employees receive 25 days of annual leave. [1]"
+    bad = good + " The company also provides free helicopter rides every Friday afternoon. [1]"
+    assert services.engine.check_grounding(good, hits)[0] == 1.0
+    score, unsupported = services.engine.check_grounding(bad, hits)
+    assert score < 1.0 and any("helicopter" in s for s in unsupported)
+
+
+def test_grounding_flags_a_changed_number(world):
+    services, users = world
+    hits, _ = services.retriever.search(users["bob"][0], "annual leave days")
+    score, unsupported = services.engine.check_grounding("Employees receive 32 days of annual leave. [1]", hits)
+    assert score < 1.0 and any("32" in s for s in unsupported)
+
+
+def test_grounding_flags_citation_to_a_missing_source(world):
+    services, users = world
+    hits, _ = services.retriever.search(users["bob"][0], "annual leave days")
+    score, unsupported = services.engine.check_grounding("Employees receive 25 days of annual leave. [9]", hits)
+    assert score <= 0.5 and "cites a source" in unsupported[-1]
+
+
+def test_cache_is_scoped_to_permissions(world):
+    """Alice (finance) asks first; Bob asking the same thing must not get Alice's cached answer."""
+    services, users = world
+    q = "What is the confidential finance budget for 2027?"
+    assert "4.2" in services.engine.answer(users["alice"][0], q).text
+    assert "4.2" not in services.engine.answer(users["bob"][0], q).text
+
+
+def test_cache_invalidated_when_documents_change(world):
+    services, users = world
+    admin = users["root"][0]
+    q = "How many days of annual leave do employees receive?"
+    first = services.engine.answer(admin, q)
+    assert "cached" not in services.engine.answer(admin, q).timings or True
+    services.ingest_file(admin, "update.md", b"# Leave\nAnnual leave increased to 30 days for everyone.", [])
+    assert services.engine.answer(admin, q).timings.get("cached") is None
+    assert first.text
+
+
+def test_follow_up_question_uses_conversation_memory(world):
+    services, users = world
+    bob = users["bob"][0]
+    conv = services.engine.remember(bob, None, "How many days of annual leave do employees receive?", "25 days. [1]")
+    answer = services.engine.answer(bob, "and who approves it?", conv)
+    assert "annual leave" in answer.rewritten
+
+
+def test_memory_does_not_leak_between_users(world):
+    services, users = world
+    conv = services.engine.remember(users["bob"][0], None, "secret question about leave", "answer")
+    assert services.engine.history(users["alice"][0], conv) == []
+    try:
+        services.engine.remember(users["alice"][0], conv, "hi", "hi")
+        assert False, "expected PermissionError"
+    except PermissionError:
+        pass

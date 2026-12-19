@@ -1,0 +1,196 @@
+"""FastAPI application."""
+import time
+from collections import defaultdict, deque
+from pathlib import Path
+
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
+
+from . import config
+from .models import UserCtx
+from .retrieval import MODES
+from .service import Services
+
+STATIC = Path(__file__).parent / "static"
+
+
+class ChatRequest(BaseModel):
+    question: str = Field(min_length=2, max_length=2000)
+    conversation_id: int | None = None
+
+
+class SearchRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=2000)
+    mode: str = "hybrid_rerank"
+    k: int = Field(default=6, ge=1, le=30)
+
+
+class UrlRequest(BaseModel):
+    url: str = Field(max_length=2000)
+    groups: list[str] = []
+
+
+class UserRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    groups: list[str] = []
+    is_admin: bool = False
+
+
+class FeedbackRequest(BaseModel):
+    query_id: int
+    rating: int = Field(ge=-1, le=1)
+    comment: str = Field(default="", max_length=1000)
+
+
+def percentile(values, p):
+    if not values:
+        return 0.0
+    values = sorted(values)
+    return round(values[min(len(values) - 1, int(len(values) * p))], 1)
+
+
+def create_app(services: Services | None = None, chats_per_minute=30) -> FastAPI:
+    app = FastAPI(title="Enterprise AI Knowledge Platform", version="1.0")
+    app.state.services = services
+    recent = defaultdict(deque)
+
+    def svc():
+        if app.state.services is None:
+            app.state.services = Services()
+        return app.state.services
+
+    def current_user(x_api_key: str = Header(default="")) -> UserCtx:
+        ctx = svc().store.user_for_key(x_api_key) if x_api_key else None
+        if not ctx:
+            raise HTTPException(401, "missing or invalid API key")
+        return ctx
+
+    def admin_user(ctx: UserCtx = Depends(current_user)) -> UserCtx:
+        if not ctx.is_admin:
+            raise HTTPException(403, "admin only")
+        return ctx
+
+    @app.get("/", include_in_schema=False)
+    def home():
+        return FileResponse(STATIC / "index.html")
+
+    @app.get("/api/health")
+    def health():
+        return {"status": "ok", "llm": bool(config.GEMINI_API_KEY)}
+
+    # ---------- users and documents ----------
+
+    @app.post("/api/users")
+    def create_user(body: UserRequest, ctx: UserCtx = Depends(admin_user)):
+        user_id, key = svc().store.create_user(ctx.tenant_id, body.name, body.groups, body.is_admin)
+        return {"user_id": user_id, "api_key": key, "note": "store this key now; it is not shown again"}
+
+    @app.post("/api/documents")
+    async def upload(file: UploadFile = File(...), groups: str = Form(""), ctx: UserCtx = Depends(current_user)):
+        data = await file.read(config.MAX_UPLOAD_BYTES + 1)
+        try:
+            return svc().ingest_file(ctx, file.filename or "upload", data, groups.split(","))
+        except PermissionError as error:
+            raise HTTPException(403, str(error))
+        except ValueError as error:
+            raise HTTPException(400, str(error))
+        except Exception:
+            raise HTTPException(422, "could not read this file")
+
+    @app.post("/api/documents/url")
+    def upload_url(body: UrlRequest, ctx: UserCtx = Depends(current_user)):
+        try:
+            return svc().ingest_url(ctx, body.url, body.groups)
+        except PermissionError as error:
+            raise HTTPException(403, str(error))
+        except ValueError as error:
+            raise HTTPException(400, str(error))
+        except Exception:
+            raise HTTPException(502, "could not fetch that page")
+
+    @app.get("/api/documents")
+    def documents(ctx: UserCtx = Depends(current_user)):
+        return svc().store.list_documents(ctx)
+
+    @app.delete("/api/documents/{doc_id}")
+    def delete_document(doc_id: int, ctx: UserCtx = Depends(admin_user)):
+        if not svc().store.delete_document(ctx, doc_id):
+            raise HTTPException(404, "document not found")
+        return {"deleted": doc_id}
+
+    # ---------- search and chat ----------
+
+    @app.post("/api/search")
+    def search(body: SearchRequest, ctx: UserCtx = Depends(current_user)):
+        if body.mode not in MODES:
+            raise HTTPException(400, f"mode must be one of {MODES}")
+        hits, timings = svc().retriever.search(ctx, body.query, k=body.k, mode=body.mode)
+        return {"timings": timings, "hits": [
+            {"doc_id": h.doc_id, "title": h.title, "page": h.page, "section": h.section,
+             "score": round(h.score, 4), "text": h.text} for h in hits]}
+
+    @app.post("/api/chat")
+    def chat(body: ChatRequest, ctx: UserCtx = Depends(current_user)):
+        now = time.time()
+        window = recent[ctx.user_id]
+        while window and now - window[0] > 60:
+            window.popleft()
+        if len(window) >= chats_per_minute:
+            raise HTTPException(429, "too many questions, slow down")
+        window.append(now)
+
+        engine = svc().engine
+        try:
+            answer = engine.answer(ctx, body.question, body.conversation_id)
+            conv_id = engine.remember(ctx, body.conversation_id, body.question, answer.text)
+        except PermissionError:
+            raise HTTPException(404, "conversation not found")
+        with svc().store.db.connect() as db:
+            query_id = db.execute(
+                "INSERT INTO queries(user_id, tenant_id, question, answer, abstained, flagged, grounded, latency_ms,"
+                " stage_ms, tokens_in, tokens_out, cost, cached) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (ctx.user_id, ctx.tenant_id, body.question, answer.text, int(answer.abstained), int(answer.flagged),
+                 answer.grounded, answer.timings.get("total_ms", 0), str(answer.timings), answer.tokens_in,
+                 answer.tokens_out, answer.cost, int(bool(answer.timings.get("cached"))))).lastrowid
+        return {"query_id": query_id, "conversation_id": conv_id, "answer": answer.text,
+                "citations": answer.citations, "abstained": answer.abstained, "grounded": answer.grounded,
+                "flagged": answer.flagged, "unsupported": answer.unsupported, "rewritten_query": answer.rewritten,
+                "generator": answer.generator, "timings": answer.timings}
+
+    @app.post("/api/feedback")
+    def feedback(body: FeedbackRequest, ctx: UserCtx = Depends(current_user)):
+        with svc().store.db.connect() as db:
+            row = db.execute("SELECT id FROM queries WHERE id=? AND user_id=?", (body.query_id, ctx.user_id)).fetchone()
+            if not row:
+                raise HTTPException(404, "query not found")
+            db.execute("INSERT INTO feedback(query_id, user_id, rating, comment) VALUES(?,?,?,?)",
+                       (body.query_id, ctx.user_id, body.rating, body.comment))
+        return {"ok": True}
+
+    @app.get("/api/analytics")
+    def analytics(ctx: UserCtx = Depends(admin_user)):
+        with svc().store.db.connect() as db:
+            rows = db.execute("SELECT * FROM queries WHERE tenant_id=? AND id > 0", (ctx.tenant_id,)).fetchall()
+            ratings = db.execute(
+                "SELECT f.rating, COUNT(*) n FROM feedback f JOIN queries q ON q.id=f.query_id "
+                "WHERE q.tenant_id=? GROUP BY f.rating", (ctx.tenant_id,)).fetchall()
+        total = len(rows)
+        fresh = [r["latency_ms"] for r in rows if not r["cached"]]
+        return {
+            "queries": total,
+            "abstained_pct": round(100 * sum(r["abstained"] for r in rows) / total, 1) if total else 0,
+            "flagged_pct": round(100 * sum(r["flagged"] for r in rows) / total, 1) if total else 0,
+            "cache_hit_pct": round(100 * sum(r["cached"] for r in rows) / total, 1) if total else 0,
+            "latency_ms": {"p50": percentile(fresh, 0.5), "p95": percentile(fresh, 0.95)},
+            "tokens_in": sum(r["tokens_in"] or 0 for r in rows), "tokens_out": sum(r["tokens_out"] or 0 for r in rows),
+            "cost_usd": round(sum(r["cost"] or 0 for r in rows), 4),
+            "feedback": {("up" if r["rating"] > 0 else "down" if r["rating"] < 0 else "neutral"): r["n"] for r in ratings},
+            "unanswered": [r["question"] for r in rows if r["abstained"]][-10:],
+            "flagged_answers": [{"question": r["question"], "grounded": r["grounded"]} for r in rows if r["flagged"]][-10:],
+        }
+
+    return app
+
+
+app = create_app()   # models and storage load lazily on the first request

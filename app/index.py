@@ -1,0 +1,185 @@
+"""Storage and index layer: SQLite (metadata + FTS5/BM25) and Qdrant (vectors).
+
+Permissions are enforced HERE, inside both index queries, not by filtering results afterwards. Results are also
+re-checked against the database before they leave this module, so a bug in one index cannot leak a document.
+"""
+import hashlib
+import re
+import secrets
+
+import numpy as np
+from qdrant_client import QdrantClient, models
+
+from . import config
+from .db import Database
+from .models import Chunk, Hit, UserCtx
+
+STOPWORDS = set("""a an and are as at be by for from has have how i in is it its of on or that the this to was
+were what when where which who why will with you your do does did can could should would about into than then
+there their they them we our not no if so""".split())
+
+
+def hash_key(key):
+    return hashlib.sha256(key.encode()).hexdigest()
+
+
+def fts_query(text):
+    tokens = [t for t in dict.fromkeys(re.findall(r"[a-z0-9]+", text.lower())) if t not in STOPWORDS and len(t) > 1]
+    return " OR ".join(f'"{t}"' for t in tokens[:40])
+
+
+class Store:
+    COLLECTION = "chunks"
+
+    def __init__(self, db_path=None, qdrant_path=None, qdrant=None):
+        self.db = Database(db_path or config.DATA / "platform.db")
+        if qdrant is not None:
+            self.qdrant = qdrant
+        elif config.QDRANT_URL:
+            self.qdrant = QdrantClient(url=config.QDRANT_URL)
+        else:
+            self.qdrant = QdrantClient(path=str(qdrant_path or config.DATA / "qdrant"))
+        existing = {c.name for c in self.qdrant.get_collections().collections}
+        if self.COLLECTION not in existing:
+            self.qdrant.create_collection(
+                self.COLLECTION,
+                vectors_config=models.VectorParams(size=config.EMBED_DIM, distance=models.Distance.COSINE))
+
+    # ---------- tenants and users ----------
+
+    def create_tenant(self, name):
+        with self.db.connect() as db:
+            row = db.execute("SELECT id FROM tenants WHERE name=?", (name,)).fetchone()
+            if row:
+                return row["id"]
+            return db.execute("INSERT INTO tenants(name) VALUES(?)", (name,)).lastrowid
+
+    def create_user(self, tenant_id, name, groups=(), is_admin=False):
+        """Returns (user_id, api_key). The key is shown once; only its hash is stored."""
+        key = "kp_" + secrets.token_urlsafe(32)
+        with self.db.connect() as db:
+            user_id = db.execute(
+                "INSERT INTO users(tenant_id, name, groups, is_admin, key_hash) VALUES(?,?,?,?,?)",
+                (tenant_id, name, ",".join(sorted(set(groups))), int(is_admin), hash_key(key))).lastrowid
+        return user_id, key
+
+    def user_for_key(self, key):
+        with self.db.connect() as db:
+            row = db.execute("SELECT * FROM users WHERE key_hash=?", (hash_key(key),)).fetchone()
+        if not row:
+            return None
+        groups = tuple(g for g in row["groups"].split(",") if g)
+        return UserCtx(row["id"], row["tenant_id"], groups, bool(row["is_admin"]), row["name"])
+
+    def corpus_version(self, tenant_id):
+        with self.db.connect() as db:
+            row = db.execute("SELECT version FROM tenants WHERE id=?", (tenant_id,)).fetchone()
+        return row["version"] if row else 0
+
+    # ---------- documents ----------
+
+    def add_document(self, tenant_id, title, source, kind, groups, chunks, vectors):
+        """`groups` empty means visible to the whole tenant; otherwise only to users in one of those groups."""
+        groups = sorted({g.strip() for g in groups if g.strip()})
+        public = 0 if groups else 1
+        with self.db.connect() as db:
+            doc_id = db.execute(
+                "INSERT INTO documents(tenant_id, title, source, kind, public) VALUES(?,?,?,?,?)",
+                (tenant_id, title, source, kind, public)).lastrowid
+            db.executemany("INSERT INTO doc_groups(doc_id, grp) VALUES(?,?)", [(doc_id, g) for g in groups])
+            ids = []
+            for chunk in chunks:
+                chunk_id = db.execute(
+                    "INSERT INTO chunks(doc_id, ord, page, section, text) VALUES(?,?,?,?,?)",
+                    (doc_id, chunk.ord, chunk.page, chunk.section, chunk.text)).lastrowid
+                db.execute("INSERT INTO chunks_fts(rowid, text) VALUES(?,?)",
+                           (chunk_id, chunk.indexed_text(title)))
+                ids.append(chunk_id)
+            db.execute("UPDATE tenants SET version=version+1 WHERE id=?", (tenant_id,))
+        payload = {"tenant_id": tenant_id, "doc_id": doc_id, "public": bool(public), "groups": groups}
+        for start in range(0, len(ids), 256):
+            self.qdrant.upsert(self.COLLECTION, points=[
+                models.PointStruct(id=i, vector=np.asarray(v, dtype=np.float32).tolist(), payload=payload)
+                for i, v in zip(ids[start:start + 256], vectors[start:start + 256])])
+        return doc_id
+
+    def delete_document(self, ctx, doc_id):
+        with self.db.connect() as db:
+            row = db.execute("SELECT id FROM documents WHERE id=? AND tenant_id=?", (doc_id, ctx.tenant_id)).fetchone()
+            if not row:
+                return False
+            chunk_ids = [r["id"] for r in db.execute("SELECT id FROM chunks WHERE doc_id=?", (doc_id,))]
+            db.executemany("DELETE FROM chunks_fts WHERE rowid=?", [(i,) for i in chunk_ids])
+            db.execute("DELETE FROM documents WHERE id=?", (doc_id,))
+            db.execute("UPDATE tenants SET version=version+1 WHERE id=?", (ctx.tenant_id,))
+        self.qdrant.delete(self.COLLECTION, points_selector=models.FilterSelector(filter=models.Filter(
+            must=[models.FieldCondition(key="doc_id", match=models.MatchValue(value=doc_id))])))
+        return True
+
+    def list_documents(self, ctx):
+        sql = ("SELECT d.id, d.title, d.source, d.kind, d.public, d.created, "
+               "(SELECT COUNT(*) FROM chunks WHERE doc_id=d.id) AS chunks, "
+               "(SELECT group_concat(grp) FROM doc_groups WHERE doc_id=d.id) AS groups "
+               "FROM documents d WHERE d.tenant_id=? AND " + self._visible_sql(ctx)[0] + " ORDER BY d.id DESC")
+        with self.db.connect() as db:
+            return [dict(r) for r in db.execute(sql, (ctx.tenant_id, *self._visible_sql(ctx)[1]))]
+
+    # ---------- access control ----------
+
+    @staticmethod
+    def _visible_sql(ctx):
+        """SQL predicate on alias `d` (documents): admins see their tenant, others public + their groups."""
+        if ctx.is_admin:
+            return "1=1", []
+        if not ctx.groups:
+            return "d.public=1", []
+        marks = ",".join("?" * len(ctx.groups))
+        return (f"(d.public=1 OR EXISTS(SELECT 1 FROM doc_groups g WHERE g.doc_id=d.id AND g.grp IN ({marks})))",
+                list(ctx.groups))
+
+    @staticmethod
+    def _visible_qdrant(ctx):
+        must = [models.FieldCondition(key="tenant_id", match=models.MatchValue(value=ctx.tenant_id))]
+        if not ctx.is_admin:
+            should = [models.FieldCondition(key="public", match=models.MatchValue(value=True))]
+            if ctx.groups:
+                should.append(models.FieldCondition(key="groups", match=models.MatchAny(any=list(ctx.groups))))
+            must.append(models.Filter(should=should))
+        return models.Filter(must=must)
+
+    # ---------- retrieval ----------
+
+    def bm25(self, ctx, query, limit):
+        match = fts_query(query)
+        if not match:
+            return []
+        predicate, params = self._visible_sql(ctx)
+        sql = ("SELECT chunks_fts.rowid AS id FROM chunks_fts "
+               "JOIN chunks c ON c.id = chunks_fts.rowid JOIN documents d ON d.id = c.doc_id "
+               f"WHERE chunks_fts MATCH ? AND d.tenant_id = ? AND {predicate} "
+               "ORDER BY bm25(chunks_fts) LIMIT ?")
+        with self.db.connect() as db:
+            return [r["id"] for r in db.execute(sql, (match, ctx.tenant_id, *params, limit))]
+
+    def vector(self, ctx, query_vector, limit):
+        points = self.qdrant.query_points(
+            self.COLLECTION, query=np.asarray(query_vector, dtype=np.float32).tolist(), limit=limit,
+            query_filter=self._visible_qdrant(ctx), with_payload=False).points
+        return [p.id for p in points]
+
+    def hydrate(self, ctx, chunk_ids):
+        """Load chunks in the given order, re-checking visibility against the database (defence in depth)."""
+        if not chunk_ids:
+            return []
+        predicate, params = self._visible_sql(ctx)
+        marks = ",".join("?" * len(chunk_ids))
+        sql = ("SELECT c.id, c.doc_id, c.page, c.section, c.text, d.title, d.source FROM chunks c "
+               f"JOIN documents d ON d.id = c.doc_id WHERE c.id IN ({marks}) AND d.tenant_id = ? AND {predicate}")
+        with self.db.connect() as db:
+            rows = {r["id"]: r for r in db.execute(sql, (*chunk_ids, ctx.tenant_id, *params))}
+        return [Hit(chunk_id=i, doc_id=rows[i]["doc_id"], title=rows[i]["title"], source=rows[i]["source"] or "",
+                    page=rows[i]["page"], section=rows[i]["section"] or "", text=rows[i]["text"])
+                for i in chunk_ids if i in rows]
+
+    def indexed_texts(self, hits):
+        return [Chunk(text=h.text, section=h.section).indexed_text(h.title) for h in hits]
