@@ -2,18 +2,59 @@
 
 [![CI](https://github.com/Mustafakamal423/rag-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/Mustafakamal423/rag-platform/actions/workflows/ci.yml)
 
-A multi-tenant question-answering service over company documents. It combines keyword and vector search, enforces
-per-document permissions *inside the search queries*, answers with citations, refuses when the documents do not
-contain the answer, and checks its own answers against the sources.
+Upload your company's documents and ask questions about them in plain language. Every answer shows the passages it
+came from, people only get answers from documents they are allowed to see, and when the documents do not contain the
+answer it says so instead of guessing.
 
-Everything below was measured on a Windows laptop with no usable GPU. The numbers are real, including the ones
+**Project page:** https://mustafakamal423.github.io/rag-platform/ &nbsp;·&nbsp; **More detail:**
+[architecture diagrams](docs/ARCHITECTURE.md) · [engineering trade-offs](docs/TRADEOFFS.md)
+
+![A question about lost laptops and passwords, answered with two quoted source passages](docs/img/cited-answer.jpg)
+
+## Why it exists
+
+A normal chatbot answers from memory, so it can invent facts, and it knows nothing about your own files. This is
+**retrieval-augmented generation (RAG)**: the app first finds the relevant passages in your documents, then asks a
+language model to answer using only those passages. It adds the two things a company needs before trusting such a tool:
+**access control** (the finance team's files never reach the sales team) and **checking** (sources on every answer, and
+a refusal when there is no answer).
+
+## How to use it
+
+| Who | What they can do |
+|---|---|
+| **Admin** | Add documents and choose who sees each one; create employees and send them a sign-in link; delete documents; turn web search on or off; see usage and unanswered questions |
+| **Employee** | Open the documents shared with them and ask about one or all of them; add their own files (private, or shared with their own team); reopen past conversations |
+
+1. Sign in as **Admin** or **Employee** with the access key you were given (or open your sign-in link).
+2. Add a document (PDF, Word, Excel, text, Markdown or a web page), or open one that is already there.
+3. Ask a question, for example "How many days of annual leave do employees get?" or "Summarize this".
+4. Read the numbered sources under the answer. **History** keeps your conversations.
+5. For something that is not in your documents, tick **Search the web** (off unless you choose it).
+
+![A user without finance access asks for the 2027 budget and is told it is not in their documents](docs/img/access-control.jpg)
+
+## Built with
+
+| Part | Technology |
+|---|---|
+| Web server and API | Python, FastAPI |
+| Vector database | Qdrant (embedded, or its own server with Docker Compose) |
+| Keyword search and storage | SQLite (FTS5 / BM25) |
+| Embedding model | `bge-small-en-v1.5` (384 numbers per passage, runs on CPU) |
+| Re-ranking model | `ms-marco-MiniLM-L-6` cross-encoder |
+| Language model | Google Gemini (optional; without it the app quotes the source sentences) |
+| Web search | Tavily (optional) |
+| Web page | Plain HTML, CSS and JavaScript |
+| Delivery | Docker, GitHub Actions (tests, security checks, container smoke test) |
+
+> **Privacy:** with a Gemini key, the passages used for an answer are sent to Google. On Google's free tier they can be
+> used to improve its products, so use sample or non-confidential documents there.
+
+Everything under Results was measured on a Windows laptop with no usable GPU. The numbers are real, including the ones
 that are not flattering.
 
-**Project page:** https://mustafakamal423.github.io/rag-platform/
-
-**More detail:** [architecture diagrams](docs/ARCHITECTURE.md) · [engineering trade-offs](docs/TRADEOFFS.md)
-
-## What it does
+## How it works
 
 ```
 upload (pdf/docx/xlsx/txt/md/url) -> chunks up to 180 words (30 overlap; short paragraphs merged, never across a section)
@@ -39,9 +80,7 @@ upload (pdf/docx/xlsx/txt/md/url) -> chunks up to 180 words (30 overlap; short p
   "This document" means the newest upload the user can see, whatever was discussed before.
 - **Other**: per-user conversation memory with follow-up rewriting, answer cache scoped by tenant + groups,
   SSRF-guarded URL ingest (only public addresses, checked on the address actually connected to), upload limits, rate limiting (30 chats/min),
-  feedback, analytics (latency, tokens, abstain rate), a web UI at `/`: sign in as admin or employee (employees can be sent a sign-in link); Documents (add, open and ask
-  about one file or all of them); History (past conversations and documents); Admin, shown to admins only (usage, answer quality,
-  unanswered questions, people, test results). Uploading the same file twice keeps one copy.
+  feedback, analytics (latency, tokens, abstain rate), a web UI at `/`. Uploading the same file twice keeps one copy.
 - **Web search** (optional, `TAVILY_API_KEY`): a per-question switch, off by default, that answers from web results with
   linked sources. Only the typed question is sent to Tavily; documents and chat history are not. Admins can disable it.
 - **LLM**: Gemini over REST when `GEMINI_API_KEY` is set. Without a key it falls back to extractive answers
@@ -157,21 +196,21 @@ To try it with sample data and five users with different permissions:
 $env:RAG_DATA = "$PWD\data\demo"; .\.venv\Scripts\python.exe -m uvicorn app.main:app --port 8000
 ```
 
-Open http://127.0.0.1:8000, paste a user's key, and ask. Try "What is the total budget for 2027?" as `alice`
+Open http://127.0.0.1:8000, choose Admin (`root`) or Employee, paste that user's key, and ask. Try "What is the total budget for 2027?" as `alice`
 (finance, answered with a citation) and as `dave` (no access, refused).
 
 Models download on first use into `models/` (about 65 MB). Note: the embedder is `BAAI/bge-small-en-v1.5`
 (384-dim); fastembed serves it as the quantised ONNX build `Qdrant/bge-small-en-v1.5-onnx-Q`, which is what
 the numbers above were measured with.
 
-Optional environment variables: `GEMINI_API_KEY`, `RAG_LLM_MODEL`, `QDRANT_URL` (use a Qdrant server instead of
+Optional environment variables: `GEMINI_API_KEY`, `TAVILY_API_KEY`, `RAG_LLM_MODEL`, `QDRANT_URL` (use a Qdrant server instead of
 embedded mode), `RAG_DATA`, `RAG_MODELS`, `RAG_ABSTAIN_BELOW`.
 
 ### Put it online
 
 `render.yaml` deploys the Dockerfile to [Render](https://render.com): choose **New > Blueprint**, pick your copy of
 this repository, and enter `RAG_ADMIN_KEY` (at least 24 random characters; you sign in with it as admin) and, if you
-want written answers, `GEMINI_API_KEY`. The app uses about 400 MB of memory. A free instance sleeps when idle and has
+want written answers, `GEMINI_API_KEY` (and `TAVILY_API_KEY` for web search). The app uses about 400 MB of memory. A free instance sleeps when idle and has
 no permanent disk, so use it for demonstrations, not for documents you need to keep. This blueprint has not been
 tried on Render yet.
 
@@ -193,7 +232,9 @@ analysis (`bandit`) and a Docker build with a health and authentication check.
 | `POST /api/documents/url` | ingest a web page (SSRF-guarded) |
 | `GET /api/documents`, `DELETE /api/documents/{id}` | list / delete |
 | `POST /api/search` `{query, mode}` | retrieval only; modes `bm25`, `vector`, `hybrid`, `hybrid_rerank` |
-| `POST /api/chat` `{question}` | cited answer, groundedness score, abstain flag |
+| `POST /api/chat` `{question, document_id, conversation_id, web}` | cited answer, groundedness score, abstain flag |
+| `GET /api/conversations`, `GET`, `DELETE /api/conversations/{id}` | your own past conversations |
+| `GET`, `PUT /api/settings` (admin) | allow or block web search |
 | `GET`, `POST /api/users`, `DELETE /api/users/{id}` (admin) | list, create, remove users |
 | `POST /api/users/{id}/key` (admin) | replace a user's key |
 | `GET /api/me` | who this key belongs to |
