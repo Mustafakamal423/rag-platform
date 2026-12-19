@@ -1,7 +1,7 @@
 import json
 
 from app import config, llm
-from app.rag import NO_ANSWER, SINGULAR, is_overview, points_at_upload
+from app.rag import ADVICE, NO_ANSWER, SINGULAR, is_overview, points_at_upload
 from app.retrieval import rrf
 
 
@@ -201,3 +201,17 @@ def test_ordinary_questions_are_not_mistaken_for_overview_or_upload_references()
     for q in ["Summarize this file", "can you summarize the budget file", "give me an overview",
               "I need a summary of the document"]:
         assert is_overview(q), q
+
+
+def test_questions_about_what_a_document_offers_are_answered_from_it(world):
+    for q in ["what can i benefit from this", "How can this help me?", "is this document useful",
+              "who is it for", "what are the key points?", "What can I learn from the file?"]:
+        assert ADVICE.search(q), q
+    for q in ["What benefits do employees get?", "How can I use the VPN?", "Who approves leave?",
+              "What can I get reimbursed for?", "What are the key points of the travel policy for contractors in Kenya?"]:
+        assert not ADVICE.search(q), q
+    services, users = world
+    admin = users["root"][0]
+    doc = next(d["id"] for d in services.store.list_documents(admin) if d["title"] == "handbook.md")
+    answer = services.engine.answer(admin, "what can i benefit from this", doc_id=doc)
+    assert not answer.abstained and {c["title"] for c in answer.citations} == {"handbook.md"}
