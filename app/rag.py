@@ -38,7 +38,9 @@ CITATION = re.compile(r"\[(\d+)\]")
 _DOC_NOUN = r"(?:document|doc|file|pdf|paper|report|upload\w*|text|material)s?"
 OVERVIEW_PATTERNS = [re.compile(p, re.I) for p in (
     r"\bwhat(?:'?s)?(?: is)?\s+(?:this|that|the|my)\s+(?:document|doc|file|pdf)\s*\??$",
-    r"\bsummar(?:y|ise|ize|ies)\b", r"\boverview\b", r"\btl;?dr\b", r"\bgist\b",
+    r"^\W*(?:(?:please|can you|could you)\s+)*(?:summari[sz]e|give (?:me )?(?:a |an )?(?:summary|overview|gist)|"
+    r"summary|overview|tl;?dr)\b",
+    rf"\b(?:summary|overview|gist) of (?:this|the|that|my|these)\b.{{0,20}}\b{_DOC_NOUN}\b",
     rf"\bwhat(?:'?s| is| are)\b.{{0,30}}\b{_DOC_NOUN}\b.{{0,20}}\b(?:about|cover\w*|contain\w*|say\w*|include\w*)\b",
     r"\bwhat(?:'?s| is)\b\s+(?:this|it|that|these|they)\b.{0,12}\babout\b",
     rf"\bwhat(?:'?s| is) in\b\s+(?:this|the|that|my|these)\b.{{0,10}}{_DOC_NOUN}",
@@ -47,10 +49,17 @@ OVERVIEW_PATTERNS = [re.compile(p, re.I) for p in (
 LATEST = re.compile(r"\b(?:latest|last|newest|recent(?:ly)?|just (?:uploaded|added)|i (?:just )?uploaded)\b", re.I)
 
 
-SINGULAR = re.compile(rf"\b(?:this|the|that|my)\s+(?:document|doc|file|pdf|paper|report|upload\w*)\b", re.I)
+# "the report" / "the paper" are usually content words ("who wrote the paper?"), so only "this X" counts for those.
+SINGULAR = re.compile(r"\bthis\s+(?:document|doc|file|pdf|paper|report|upload\w*)\b"
+                      r"|\b(?:the|that|my)\s+(?:document|doc|pdf|upload\w*)\b|\bmy\s+file\b", re.I)
 
 
 PRONOUN = re.compile(r"\b(?:in|on|about|of) (?:it|this)\b\s*\??$|^\s*(?:summari[sz]e|explain) (?:it|this)\b", re.I)
+
+
+def points_at_upload(question):
+    """A short "what's in it?" with no conversation behind it. Longer questions ending in "it" are ordinary ones."""
+    return len(question.split()) <= 8 and bool(PRONOUN.search(question))
 
 
 def _norm(text):
@@ -244,7 +253,7 @@ class RagEngine:
         named = [d for d in docs if len(_norm(_stem(d["title"]))) >= 3 and _norm(_stem(d["title"])) in wanted]
         if named:
             docs = named
-        elif LATEST.search(question) or SINGULAR.search(question) or PRONOUN.search(question):
+        elif LATEST.search(question) or SINGULAR.search(question) or points_at_upload(question):
             docs = docs[:1]
         else:
             docs = docs[:8]
@@ -267,7 +276,7 @@ class RagEngine:
         history = self.history(ctx, conv_id) if conv_id else []
         # "this document" means the newest one the user can see. Take that from the user's own words, never from a
         # rewrite based on the chat, which could name an older document.
-        about_newest = bool(SINGULAR.search(question)) or (not history and bool(PRONOUN.search(question)))
+        about_newest = bool(SINGULAR.search(question)) or (not history and points_at_upload(question))
         standalone = question if about_newest else self.rewrite(question, history)
 
         cache_key = (ctx.tenant_id, tuple(sorted(ctx.groups)), ctx.is_admin, standalone.lower().strip(),

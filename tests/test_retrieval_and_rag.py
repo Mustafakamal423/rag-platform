@@ -1,7 +1,7 @@
 import json
 
 from app import config, llm
-from app.rag import NO_ANSWER, is_overview
+from app.rag import NO_ANSWER, SINGULAR, is_overview, points_at_upload
 from app.retrieval import rrf
 
 
@@ -184,3 +184,20 @@ def test_a_question_about_this_document_is_not_answered_from_another(world, monk
     services.ingest_file(root, "graphics.md", b"# Graphics\nThis worksheet asks questions about computer graphics.", [])
     answer = services.engine.answer(root, "how many days of annual leave does this document give employees")
     assert all(c["title"] == "graphics.md" for c in answer.citations)
+
+
+def test_ordinary_questions_are_not_mistaken_for_overview_or_upload_references():
+    # real SQuAD questions that the first version of the patterns misrouted
+    for q in ["What does the WG I Summary for Policymakers report say human activities are doing to greenhouse gases?",
+              "What summary says that human activity is responsible for the earths cooling?",
+              "Who is one of the authors of the WGI Summary?",
+              "Who wrote the paper \"Reductibility Among Combinatorial Problems\" in 1974?",
+              "What ideas did the report in 1964 state?",
+              "What percentage of the vote for a Scottish Assembly in favor of it?"]:
+        assert not is_overview(q), q
+        assert not SINGULAR.search(q) and not points_at_upload(q), q
+    for q in ["what's is this document", "summarize this report", "what does the pdf say", "what is in it?"]:
+        assert SINGULAR.search(q) or points_at_upload(q), q
+    for q in ["Summarize this file", "can you summarize the budget file", "give me an overview",
+              "I need a summary of the document"]:
+        assert is_overview(q), q
