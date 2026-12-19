@@ -8,7 +8,7 @@ from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadF
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from . import config
+from . import config, web
 from .index import PERSONAL, StorageError
 from .models import UserCtx
 from .retrieval import MODES
@@ -22,6 +22,7 @@ class ChatRequest(BaseModel):
     question: str = Field(min_length=2, max_length=2000)
     conversation_id: int | None = None
     document_id: int | None = None
+    web: bool = False
 
 
 class SearchRequest(BaseModel):
@@ -33,6 +34,10 @@ class SearchRequest(BaseModel):
 class UrlRequest(BaseModel):
     url: str = Field(max_length=2000)
     groups: list[str] = []
+
+
+class SettingsRequest(BaseModel):
+    web_search: bool
 
 
 class UserRequest(BaseModel):
@@ -124,7 +129,17 @@ def create_app(services: Services | None = None, chats_per_minute=30) -> FastAPI
     @app.get("/api/me")
     def me(ctx: UserCtx = Depends(current_user)):
         return {"id": ctx.user_id, "name": ctx.name, "is_admin": ctx.is_admin,
-                "groups": [g for g in ctx.groups if not g.startswith(PERSONAL)]}
+                "groups": [g for g in ctx.groups if not g.startswith(PERSONAL)],
+                "web_search": web.available() and svc().store.web_allowed(ctx.tenant_id)}
+
+    @app.get("/api/settings")
+    def settings(ctx: UserCtx = Depends(admin_user)):
+        return {"web_search": svc().store.web_allowed(ctx.tenant_id), "web_key_set": web.available()}
+
+    @app.put("/api/settings")
+    def change_settings(body: SettingsRequest, ctx: UserCtx = Depends(admin_user)):
+        svc().store.set_web_allowed(ctx.tenant_id, body.web_search)
+        return settings(ctx)
 
     @app.post("/api/documents")
     def upload(file: UploadFile = File(...), groups: str = Form(""), ctx: UserCtx = Depends(current_user)):
@@ -239,13 +254,18 @@ def create_app(services: Services | None = None, chats_per_minute=30) -> FastAPI
             doc_id = own_conversation(ctx, body.conversation_id)["doc_id"]
         if doc_id is not None and doc_id not in visible_documents(ctx):
             raise HTTPException(404, "document not found")
+        if body.web and not (web.available() and svc().store.web_allowed(ctx.tenant_id)):
+            raise HTTPException(403, "web search is not available")
         try:
-            answer = engine.answer(ctx, body.question, body.conversation_id, doc_id)
+            answer = (engine.answer_web(body.question) if body.web
+                      else engine.answer(ctx, body.question, body.conversation_id, doc_id))
             meta = {"citations": answer.citations, "abstained": answer.abstained, "grounded": answer.grounded,
-                    "flagged": answer.flagged, "sources": answer.sources}
+                    "flagged": answer.flagged, "sources": answer.sources, "web": body.web}
             conv_id = engine.remember(ctx, body.conversation_id, body.question, answer.text, doc_id, meta)
         except PermissionError:
             raise HTTPException(404, "conversation not found")
+        except web.WebUnavailable as error:
+            raise HTTPException(502, str(error))
         with svc().store.db.connect() as db:
             query_id = db.execute(
                 "INSERT INTO queries(user_id, tenant_id, question, answer, abstained, flagged, grounded, latency_ms,"

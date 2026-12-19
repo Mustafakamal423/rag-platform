@@ -16,6 +16,7 @@ from app.service import Services  # noqa: E402
 @pytest.fixture(autouse=True)
 def no_llm(monkeypatch):
     monkeypatch.setattr(config, "GEMINI_API_KEY", "")
+    monkeypatch.setattr(config, "TAVILY_API_KEY", "")
 
 
 @pytest.fixture

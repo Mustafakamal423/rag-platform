@@ -179,3 +179,36 @@ def test_an_employee_without_a_group_can_keep_a_private_file(world):
     assert "mine.txt" not in seen(h["alice"]) and "mine.txt" not in seen(h["bob"])
     hits = client.post("/api/search", json={"query": "locker code"}, headers=h["alice"]).json()["hits"]
     assert all(x["title"] != "mine.txt" for x in hits)
+
+
+def test_web_search_sends_only_the_question_and_can_be_disabled(world, monkeypatch):
+    from app import config, web
+    services, users = world
+    client, h = client_for(world)
+    ask = lambda **extra: client.post("/api/chat", json={"question": "How many days of annual leave?", **extra}, headers=h["bob"])
+    assert ask(web=True).status_code == 403 and client.get("/api/me", headers=h["bob"]).json()["web_search"] is False
+
+    sent = []
+    monkeypatch.setattr(config, "TAVILY_API_KEY", "test-key")
+    monkeypatch.setattr(web, "search", lambda query, limit=5: sent.append(query) or [
+        {"title": "Leave law", "url": "https://example.org/leave", "text": "A manager approves annual leave requests."}])
+    body = ask(web=True).json()
+    assert sent == ["How many days of annual leave?"] and body["citations"][0]["url"] == "https://example.org/leave"
+    assert ask().json()["citations"][0]["title"] == "handbook.md" and len(sent) == 1   # off unless asked for
+
+    assert client.put("/api/settings", json={"web_search": False}, headers=h["bob"]).status_code == 403
+    client.put("/api/settings", json={"web_search": False}, headers=h["root"])
+    other = client.post("/api/chat", json={"question": "capital city?", "web": True}, headers=h["alice"])
+    assert other.status_code == 403 and len(sent) == 1
+
+
+def test_web_results_keep_only_normal_links(monkeypatch):
+    import io
+    import json
+
+    from app import config, web
+    monkeypatch.setattr(config, "TAVILY_API_KEY", "test-key")
+    reply = {"results": [{"url": "javascript:alert(1)", "title": "bad", "content": "x"},
+                         {"url": "https://example.org/a", "title": "good", "content": "y"}]}
+    monkeypatch.setattr(web.urllib.request, "urlopen", lambda *a, **k: io.BytesIO(json.dumps(reply).encode()))
+    assert [r["title"] for r in web.search("anything")] == ["good"]

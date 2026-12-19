@@ -9,5 +9,7 @@ services:
     envVars:
       - key: RAG_ADMIN_KEY     # your admin sign-in key: at least 24 random characters
         sync: false
+      - key: TAVILY_API_KEY    # optional; enables the web search switch
+        sync: false
       - key: GEMINI_API_KEY    # optional; without it answers are sentences copied from the documents
         sync: false

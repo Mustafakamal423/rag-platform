@@ -10,6 +10,7 @@ services:
     environment:
       QDRANT_URL: http://qdrant:6333
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
     volumes: ["data:/data", "models:/models"]
     depends_on: [qdrant]
 volumes: {qdrant: {}, data: {}, models: {}}

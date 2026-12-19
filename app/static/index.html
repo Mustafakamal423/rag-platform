@@ -141,6 +141,7 @@ td{padding:10px 6px;border-bottom:1px solid #f1f2f4;font-size:13px}
     <div class="chips" id="chips"></div>
     <div id="chat"></div>
     <div class="ask"><input class="field" id="q" aria-label="Your question"><button class="btn solid" id="ask">Ask</button></div>
+    <label class="note" id="webRow" style="display:block;margin-top:8px" hidden><input type="checkbox" id="useWeb"> Search the web instead of your documents. Only your question is sent to Tavily.</label>
     <div class="note" id="askNote" style="margin-top:8px"></div>
    </div>
    <div class="card"><h3>Earlier conversations here</h3><div id="pastHere"></div></div>
@@ -169,6 +170,12 @@ td{padding:10px 6px;border-bottom:1px solid #f1f2f4;font-size:13px}
     <div class="meter"><div class="row"><span>Reused from cache</span><b id="mCache">&ndash;</b></div><div class="bar"><i id="bCache" style="background:#3b82f6"></i></div></div>
     <button class="btn" id="refresh" style="width:100%">Refresh</button>
    </div>
+  </div>
+
+  <div class="card">
+   <h3>Web search</h3>
+   <label><input type="checkbox" id="allowWeb"> Let people search the web from the chat screen</label>
+   <div class="note" id="webNote" style="margin-top:6px"></div>
   </div>
 
   <div class="card">
@@ -339,13 +346,21 @@ async function loadBench(){
   }catch{}}
 
 
+/* ---------- web search setting ---------- */
+async function loadSettings(){
+  try{const s=await api('/api/settings');$('allowWeb').checked=s.web_search;
+    $('webNote').textContent=s.web_key_set?'Off for each question until the person ticks it. Only the typed question is sent out.'
+      :'Not set up yet: the server needs a TAVILY_API_KEY.'}catch(e){$('webNote').textContent=say(e)}}
+$('allowWeb').onchange=async()=>{try{await api('/api/settings',{method:'PUT',headers:JSONH,body:JSON.stringify({web_search:$('allowWeb').checked})});me=await api('/api/me');loadSettings()}
+  catch(e){$('webNote').textContent=say(e)}};
+
 /* ---------- views ---------- */
 function show(view){
   if(view==='admin'&&!(me&&me.is_admin))view='documents';
   document.querySelectorAll('.view').forEach(v=>v.hidden=v.id!=='view-'+view);
   document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.view===(view==='chat'?'documents':view)));
   const card=$('addCard');card.hidden=!me||!(view==='documents'||view==='chat');card.style.order=view==='chat'?1:-1;
-  if(view==='admin'){loadStats();loadUsers()}
+  if(view==='admin'){loadStats();loadUsers();loadSettings()}
   if(view==='documents')loadDocs();
   if(view==='history')loadHistory()}
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>show(b.dataset.view));
@@ -378,7 +393,7 @@ $('back').onclick=()=>show('documents');
 
 /* ---------- one conversation, about one document or all of them ---------- */
 function openChat(doc,convId,note){
-  openDoc=doc;conv=null;$('chat').replaceChildren();$('askNote').textContent='';$('q').value='';
+  openDoc=doc;conv=null;$('useWeb').checked=false;$('webRow').hidden=!me.web_search;$('chat').replaceChildren();$('askNote').textContent='';$('q').value='';
   $('chatTitle').textContent=doc?doc.title:'All documents';
   $('q').placeholder=doc?'Ask about this document':'Ask about your documents';
   $('chips').replaceChildren(...(doc?['What is this document about?','Summarize it']:['What documents do I have?','How many days of annual leave do employees get?']).map(s=>{
@@ -415,6 +430,7 @@ async function loadHistory(){
 function render(bot,d){
   if(d.abstained===undefined)return;
   const meta=el('div','meta');
+  if(d.web||d.intent==='web')meta.append(el('span','pill blue','From the web'));
   if(!d.abstained)meta.append(el('span','pill '+(d.flagged?'amber':'green'),d.flagged?'Check the sources':Math.round(d.grounded*100)+'% backed by sources'));
   else meta.append(el('span','pill','Not found'));
   if(d.timings)meta.append(el('span','pill',(d.timings.total_ms/1000).toFixed(1)+' s'));
@@ -422,12 +438,14 @@ function render(bot,d){
   if(d.flagged)bot.append(el('div','err','Part of this answer may not be in the sources. Please check them.'));
   const seen=new Set();
   (d.citations||[]).forEach(c=>{if(seen.has(c.n))return;seen.add(c.n);
-    const k=el('div','cite');k.append(el('b','','['+c.n+'] '+c.title+(c.page?' · p.'+c.page:'')+(c.section?' · '+c.section:'')),el('div','',c.snippet.slice(0,170)+(c.snippet.length>170?'…':'')));bot.append(k)})}
+    const k=el('div','cite');let head=el('b','','['+c.n+'] '+c.title+(c.page?' · p.'+c.page:'')+(c.section?' · '+c.section:''));
+    if(c.url&&/^https?:\/\//i.test(c.url)){const a=el('a');a.href=c.url;a.target='_blank';a.rel='noopener noreferrer';a.append(head);head=a}
+    k.append(head,el('div','',c.snippet.slice(0,170)+(c.snippet.length>170?'…':'')));bot.append(k)})}
 async function ask(){
   const q=$('q').value.trim();if(!q)return;$('q').value='';
   const mine=session,chat=$('chat'),doc=openDoc;
   chat.append(el('div','msg user',q));const bot=el('div','msg bot','Looking…');chat.append(bot);chat.scrollTop=chat.scrollHeight;
-  try{const d=await api('/api/chat',{method:'POST',headers:JSONH,body:JSON.stringify({question:q,conversation_id:conv,document_id:doc?doc.id:null})});
+  try{const d=await api('/api/chat',{method:'POST',headers:JSONH,body:JSON.stringify({question:q,conversation_id:conv,document_id:doc?doc.id:null,web:!$('webRow').hidden&&$('useWeb').checked})});
     if(mine!==session||!bot.isConnected)return;   // signed out or moved to another document while waiting
     conv=d.conversation_id;bot.textContent=d.answer;render(bot,d);
     const fb=el('div','fb'),buttons=[['Helpful',1],['Not helpful',-1]].map(([t,v])=>{const b=el('button','',t);

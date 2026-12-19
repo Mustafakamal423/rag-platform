@@ -64,6 +64,8 @@ class Store:
                 db.execute("ALTER TABLE users ADD COLUMN removed INTEGER NOT NULL DEFAULT 0")
             if "doc_id" not in {r["name"] for r in db.execute("PRAGMA table_info(conversations)")}:
                 db.execute("ALTER TABLE conversations ADD COLUMN doc_id INTEGER")
+            if "web_search" not in {r["name"] for r in db.execute("PRAGMA table_info(tenants)")}:
+                db.execute("ALTER TABLE tenants ADD COLUMN web_search INTEGER NOT NULL DEFAULT 1")
             if "meta" not in {r["name"] for r in db.execute("PRAGMA table_info(messages)")}:
                 db.execute("ALTER TABLE messages ADD COLUMN meta TEXT")
 
@@ -104,6 +106,15 @@ class Store:
         with self.db.connect() as db:
             db.execute("INSERT OR IGNORE INTO users(tenant_id, name, groups, is_admin, key_hash) VALUES(?,?,'',1,?)",
                        (tenant_id, "admin", hash_key(key)))
+
+    def web_allowed(self, tenant_id):
+        with self.db.connect() as db:
+            row = db.execute("SELECT web_search FROM tenants WHERE id=?", (tenant_id,)).fetchone()
+        return bool(row and row["web_search"])
+
+    def set_web_allowed(self, tenant_id, allowed):
+        with self.db.connect() as db:
+            db.execute("UPDATE tenants SET web_search=? WHERE id=?", (int(allowed), tenant_id))
 
     def list_users(self, tenant_id):
         with self.db.connect() as db:

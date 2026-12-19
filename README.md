@@ -42,6 +42,8 @@ upload (pdf/docx/xlsx/txt/md/url) -> chunks up to 180 words (30 overlap; short p
   feedback, analytics (latency, tokens, abstain rate), a web UI at `/`: sign in as admin or employee (employees can be sent a sign-in link); Documents (add, open and ask
   about one file or all of them); History (past conversations and documents); Admin, shown to admins only (usage, answer quality,
   unanswered questions, people, test results). Uploading the same file twice keeps one copy.
+- **Web search** (optional, `TAVILY_API_KEY`): a per-question switch, off by default, that answers from web results with
+  linked sources. Only the typed question is sent to Tavily; documents and chat history are not. Admins can disable it.
 - **LLM**: Gemini over REST when `GEMINI_API_KEY` is set. Without a key it falls back to extractive answers
   (best-matching source sentences, verbatim), so the whole pipeline is testable offline.
 
@@ -200,7 +202,7 @@ analysis (`bandit`) and a Docker build with a health and authentication check.
 ### Tests
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest -q    # 78 tests, offline (test doubles for embedder and reranker)
+.\.venv\Scripts\python.exe -m pytest -q    # 80 tests, offline (test doubles for embedder and reranker)
 ```
 
 They cover cross-tenant and cross-group isolation, API-key handling, ingest limits and the SSRF guard, RRF,

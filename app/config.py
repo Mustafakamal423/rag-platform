@@ -16,6 +16,8 @@ PRICE_IN_PER_M = float(os.environ.get("RAG_PRICE_IN_PER_M", "0"))     # USD per 
 PRICE_OUT_PER_M = float(os.environ.get("RAG_PRICE_OUT_PER_M", "0"))
 
 QDRANT_URL = os.environ.get("QDRANT_URL", "")   # empty = embedded local mode
+# Optional web search (tavily.com). Off for each question unless the user switches it on.
+TAVILY_API_KEY = os.environ.get("TAVILY_API_KEY", "")
 # For hosted deployments without a shell: this key signs in as the admin of this company.
 ADMIN_KEY = os.environ.get("RAG_ADMIN_KEY", "")
 TENANT = os.environ.get("RAG_TENANT", "company")
