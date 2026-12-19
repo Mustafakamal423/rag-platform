@@ -80,7 +80,7 @@ Extractive answers (no LLM), real embedder and reranker.
 | Invented sentence flagged | 21/21 |
 | Changed number flagged | 17/18 |
 | Faithful answers wrongly flagged | 1/21 |
-| Latency p50 / p95 | 640 ms / 836 ms in the committed run (269 / 326 ms in an earlier, quieter run; CPU load matters) |
+| Latency p50 / p95 | 190 ms / 228 ms in the committed run (earlier runs on a busier laptop were up to 640 / 836 ms) |
 
 **Abstention threshold** was tuned on half the questions (even indices) and scored on the other half:
 held-out balanced accuracy 0.95. The default of -6.0 I started with scored 0.94 on all questions; the tuned
