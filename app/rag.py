@@ -37,6 +37,7 @@ CITATION = re.compile(r"\[(\d+)\]")
 
 _DOC_NOUN = r"(?:document|doc|file|pdf|paper|report|upload\w*|text|material)s?"
 OVERVIEW_PATTERNS = [re.compile(p, re.I) for p in (
+    r"\bwhat(?:'?s)?(?: is)?\s+(?:this|that|the|my)\s+(?:document|doc|file|pdf)\s*\??$",
     r"\bsummar(?:y|ise|ize|ies)\b", r"\boverview\b", r"\btl;?dr\b", r"\bgist\b",
     rf"\bwhat(?:'?s| is| are)\b.{{0,30}}\b{_DOC_NOUN}\b.{{0,20}}\b(?:about|cover\w*|contain\w*|say\w*|include\w*)\b",
     r"\bwhat(?:'?s| is)\b\s+(?:this|it|that|these|they)\b.{0,12}\babout\b",
@@ -47,6 +48,9 @@ LATEST = re.compile(r"\b(?:latest|last|newest|recent(?:ly)?|just (?:uploaded|add
 
 
 SINGULAR = re.compile(rf"\b(?:this|the|that|my)\s+(?:document|doc|file|pdf|paper|report|upload\w*)\b", re.I)
+
+
+PRONOUN = re.compile(r"\b(?:in|on|about|of) (?:it|this)\b\s*\??$|^\s*(?:summari[sz]e|explain) (?:it|this)\b", re.I)
 
 
 def _norm(text):
@@ -116,12 +120,14 @@ class RagEngine:
     # ---------- conversation memory ----------
 
     def history(self, ctx, conv_id, limit=6):
-        """Only the caller's own conversations: memory must never cross users."""
+        """Only the caller's own conversations: memory must never cross users. Messages from before the newest
+        document was added are ignored, so a follow-up after an upload is not completed with the old document."""
+        newest = max((d["created"] for d in self.store.list_documents(ctx)), default="")
         with self.store.db.connect() as db:
             rows = db.execute(
                 "SELECT m.role, m.content FROM messages m JOIN conversations c ON c.id = m.conv_id "
-                "WHERE m.conv_id=? AND c.user_id=? ORDER BY m.id DESC LIMIT ?",
-                (conv_id, ctx.user_id, limit)).fetchall()
+                "WHERE m.conv_id=? AND c.user_id=? AND m.created>=? ORDER BY m.id DESC LIMIT ?",
+                (conv_id, ctx.user_id, newest, limit)).fetchall()
         return [dict(r) for r in reversed(rows)]
 
     def rewrite(self, question, history):
@@ -198,12 +204,24 @@ class RagEngine:
         queries = [q.strip() for q in queries if isinstance(q, str) and 3 < len(q.strip()) < 200][:3]
         return ("overview" if data.get("intent") == "overview" else "fact"), queries
 
-    def search_alternatives(self, ctx, hits, queries):
+    def newest_document(self, ctx):
+        docs = self.store.list_documents(ctx)          # newest first, already permission-filtered
+        return docs[0]["id"] if docs else None
+
+    def search_in(self, ctx, query, doc_id=None):
+        """Normal retrieval, or restricted to one document. If nothing in that document matches we return nothing
+        (and refuse) instead of answering from a different one."""
+        if doc_id is None:
+            return self.retriever.search(ctx, query)
+        hits, timings = self.retriever.search(ctx, query, k=config.RERANK_TOP)
+        return [h for h in hits if h.doc_id == doc_id][:config.FINAL_TOP], timings
+
+    def search_alternatives(self, ctx, hits, queries, doc_id=None):
         """Search again with each alternative wording and keep each chunk's best score. All searches go through the
         same permission-checked retriever."""
         best = {h.chunk_id: h for h in hits}
         for query in queries:
-            for hit in self.retriever.search(ctx, query)[0]:
+            for hit in self.search_in(ctx, query, doc_id)[0]:
                 if hit.chunk_id not in best or hit.score > best[hit.chunk_id].score:
                     best[hit.chunk_id] = hit
         return sorted(best.values(), key=lambda h: -h.score)[:config.FINAL_TOP]
@@ -226,7 +244,7 @@ class RagEngine:
         named = [d for d in docs if len(_norm(_stem(d["title"]))) >= 3 and _norm(_stem(d["title"])) in wanted]
         if named:
             docs = named
-        elif LATEST.search(question) or SINGULAR.search(question):
+        elif LATEST.search(question) or SINGULAR.search(question) or PRONOUN.search(question):
             docs = docs[:1]
         else:
             docs = docs[:8]
@@ -247,7 +265,10 @@ class RagEngine:
     def answer(self, ctx: UserCtx, question, conv_id=None) -> Answer:
         started = time.perf_counter()
         history = self.history(ctx, conv_id) if conv_id else []
-        standalone = self.rewrite(question, history)
+        # "this document" means the newest one the user can see. Take that from the user's own words, never from a
+        # rewrite based on the chat, which could name an older document.
+        about_newest = bool(SINGULAR.search(question)) or (not history and bool(PRONOUN.search(question)))
+        standalone = question if about_newest else self.rewrite(question, history)
 
         cache_key = (ctx.tenant_id, tuple(sorted(ctx.groups)), ctx.is_admin, standalone.lower().strip(),
                      self.store.corpus_version(ctx.tenant_id))
@@ -259,13 +280,14 @@ class RagEngine:
         intent = "overview" if is_overview(standalone) or self.asks_about_document(ctx, standalone) else "fact"
         alternatives, hits, timings = [], [], {}
         if intent == "fact":
-            hits, timings = self.retriever.search(ctx, standalone)
+            focus = self.newest_document(ctx) if about_newest else None
+            hits, timings = self.search_in(ctx, standalone, focus)
             if (not hits or hits[0].score < config.ABSTAIN_BELOW) and llm.available():
                 # Weak first search: let the model work out what is being asked and how the documents might word it.
                 t = time.perf_counter()
                 intent, alternatives = self.understand(standalone)
                 if intent == "fact":
-                    hits = self.search_alternatives(ctx, hits, alternatives)
+                    hits = self.search_alternatives(ctx, hits, alternatives, focus)
                 timings["understand_ms"] = round((time.perf_counter() - t) * 1000, 2)
         if intent == "overview":
             hits = self.overview_sources(ctx, standalone)

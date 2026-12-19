@@ -301,7 +301,8 @@ $('ask').onclick=ask;$('q').onkeydown=e=>{if(e.key==='Enter')ask()};
 $('refresh').onclick=refreshAll;
 $('clear').onclick=()=>{conv=null;$('chat').replaceChildren()};
 $('upload').onclick=async()=>{const f=$('file').files[0];if(!f)return;const fd=new FormData();fd.append('file',f);fd.append('groups',$('groups').value);
-  $('upmsg').textContent='uploading…';try{const d=await api('/api/documents',{method:'POST',body:fd});$('upmsg').textContent=d.chunks+' chunks indexed';refreshAll()}
+  $('upmsg').textContent='uploading…';try{const d=await api('/api/documents',{method:'POST',body:fd});$('upmsg').textContent=d.chunks+' chunks indexed';conv=null;
+    $('chat').replaceChildren(el('div','msg bot','Uploaded '+d.title+'. New conversation started, so "this document" means this file.'));refreshAll()}
   catch(e){$('upmsg').textContent=e.status===401?'Paste your API key first.':e.message}};
 loadBench();health();if(key())refreshAll();else{lineChart($('chLat'),{series:[]});lineChart($('chGround'),{series:[]})}
 setInterval(health,20000);

@@ -162,3 +162,25 @@ def test_unparseable_model_output_falls_back_to_a_plain_refusal(world, monkeypat
     monkeypatch.setattr(llm, "available", lambda: True)
     monkeypatch.setattr(llm, "generate", lambda *a, **k: ("not json at all", 1, 1))
     assert services.engine.answer(users["bob"][0], "vacation entitlement").abstained
+
+
+def test_this_document_means_the_new_upload_not_the_one_discussed_before(world):
+    services, users = world
+    root = users["root"][0]
+    services.ingest_file(root, "automata.md", b"# Automata\nThis worksheet asks questions about finite automata.", [])
+    first = services.engine.answer(root, "what is this document about")
+    conv = services.engine.remember(root, None, "what is this document about", first.text)
+    services.ingest_file(root, "graphics.md", b"# Graphics\nThis worksheet asks questions about computer graphics.", [])
+    for question in ["what's is this document", "what is this document about", "summarize it"]:
+        answer = services.engine.answer(root, question, conv)
+        assert {c["title"] for c in answer.citations} == {"graphics.md"}, question
+        assert "automata" not in answer.text.lower(), question
+
+
+def test_a_question_about_this_document_is_not_answered_from_another(world, monkeypatch):
+    services, users = world
+    monkeypatch.setattr(config, "ABSTAIN_BELOW", -2.5)
+    root = users["root"][0]
+    services.ingest_file(root, "graphics.md", b"# Graphics\nThis worksheet asks questions about computer graphics.", [])
+    answer = services.engine.answer(root, "how many days of annual leave does this document give employees")
+    assert all(c["title"] == "graphics.md" for c in answer.citations)
