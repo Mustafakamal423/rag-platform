@@ -9,6 +9,8 @@ contain the answer, and checks its own answers against the sources.
 Everything below was measured on a Windows laptop with no usable GPU. The numbers are real, including the ones
 that are not flattering.
 
+**Project page:** https://mustafakamal423.github.io/rag-platform/
+
 **More detail:** [architecture diagrams](docs/ARCHITECTURE.md) · [engineering trade-offs](docs/TRADEOFFS.md)
 
 ## What it does

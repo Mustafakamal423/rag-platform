@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Enterprise AI Knowledge Platform (RAG)</title>
+<meta name="description" content="Permission-aware question answering over company documents, with citations and measured results.">
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--ink:#101828;--muted:#5b6475;--line:#e4e7ec;--accent:#1f4f9c;--ok:#0e8a62}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1117;--card:#161b22;--ink:#e6edf3;--muted:#9aa4b2;--line:#2b313b;--accent:#6ea8fe;--ok:#3fbf8f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Segoe UI",Roboto,sans-serif}
+main{max-width:920px;margin:0 auto;padding:40px 20px 64px}
+h1{font-size:2rem;line-height:1.2;margin:0 0 12px}
+h2{font-size:1.3rem;margin:0 0 12px}
+p{margin:0 0 12px}
+a{color:var(--accent)}
+.lead{font-size:1.15rem;color:var(--muted)}
+.buttons{display:flex;flex-wrap:wrap;gap:10px;margin:20px 0 8px}
+.button{padding:10px 16px;border-radius:10px;border:1px solid var(--accent);text-decoration:none;font-weight:600}
+.button.primary{background:var(--accent);color:var(--card)}
+section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px;margin-top:20px}
+figure{margin:0 0 20px}
+img{max-width:100%;height:auto;border-radius:10px;border:1px solid var(--line);display:block}
+figcaption,.note{color:var(--muted);font-size:.92rem;margin-top:8px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:.95rem}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+tr.best td{color:var(--ok);font-weight:600}
+ol,ul{padding-left:20px;margin:0}
+li{margin-bottom:6px}
+footer{margin-top:28px;color:var(--muted);font-size:.92rem}
+</style>
+</head>
+<body>
+<main>
+<h1>Enterprise AI Knowledge Platform</h1>
+<p class="lead">Ask questions about company documents and get answers with sources. Each user only sees what they are allowed to see, and the system refuses when it cannot find the answer.</p>
+<div class="buttons">
+  <a class="button primary" href="https://github.com/Mustafakamal423/rag-platform">View the code</a>
+  <a class="button" href="https://github.com/Mustafakamal423/rag-platform/actions/workflows/ci.yml">CI runs</a>
+  <a class="button" href="https://github.com/Mustafakamal423/rag-platform/blob/main/docs/ARCHITECTURE.md">Architecture</a>
+  <a class="button" href="https://github.com/Mustafakamal423/rag-platform/blob/main/docs/TRADEOFFS.md">Design trade-offs</a>
+</div>
+<p class="note">This page describes the project. It is not a running demo; the README explains how to run it.</p>
+
+<section>
+  <h2>In the app</h2>
+  <figure>
+    <img src="img/cited-answer.jpg" width="1250" height="878" alt="Dashboard showing an answer about lost laptops and password length with two cited source passages">
+    <figcaption>Answers cite the passages they came from. Sample documents from a fictional company.</figcaption>
+  </figure>
+  <figure>
+    <img src="img/access-control.jpg" width="1250" height="878" alt="A user without finance access asks for the 2027 budget and is told it is not in their documents">
+    <figcaption>A user without finance access asks for the budget. The finance file is never searched or listed for them.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2>How a question is answered</h2>
+  <ol>
+    <li>Keyword search (SQLite FTS5) and vector search (Qdrant) run side by side, both filtered by the user's tenant and groups.</li>
+    <li>The two result lists are merged with Reciprocal Rank Fusion, then reranked by a cross-encoder.</li>
+    <li>If nothing is relevant enough, the answer is "I could not find this", with no model call to write one.</li>
+    <li>Otherwise Gemini answers from the retrieved passages only, with numbered citations.</li>
+    <li>A check compares the answer with its sources, including every number.</li>
+  </ol>
+  <p class="note">Built with Python, FastAPI, SQLite, Qdrant, ONNX embedding and reranking models, Docker and GitHub Actions.</p>
+</section>
+
+<section>
+  <h2>Measured results</h2>
+  <p>SQuAD 2.0, 10 articles (370 paragraphs). Finding the right paragraph, 200 questions:</p>
+  <div class="scroll"><table>
+    <tr><th>Retrieval mode</th><th>Ranked first</th><th>In top 6</th><th>MRR@10</th></tr>
+    <tr><td>Keyword only</td><td>81.0%</td><td>96.0%</td><td>0.875</td></tr>
+    <tr><td>Vector only</td><td>65.5%</td><td>92.5%</td><td>0.770</td></tr>
+    <tr><td>Hybrid</td><td>76.5%</td><td>96.0%</td><td>0.848</td></tr>
+    <tr class="best"><td>Hybrid + rerank</td><td>88.0%</td><td>97.5%</td><td>0.923</td></tr>
+  </table></div>
+  <p style="margin-top:16px">End to end with <code>gemini-3.5-flash-lite</code>, 60 answerable and 40 unanswerable questions:</p>
+  <div class="scroll"><table>
+    <tr><th>Check</th><th>Result</th></tr>
+    <tr><td>Answer contains the reference answer</td><td>51 of 60</td></tr>
+    <tr><td>Cites the reference paragraph</td><td>50 of 55 answers</td></tr>
+    <tr><td>Unanswerable questions refused</td><td>31 of 40</td></tr>
+  </table></div>
+  <p style="margin-top:16px">A second benchmark, BEIR SciFact (5,183 scientific abstracts, nDCG@10): keyword 0.679, vector 0.720, hybrid <strong>0.735</strong>, hybrid with reranking 0.678.</p>
+</section>
+
+<section>
+  <h2>What does not work well yet</h2>
+  <ul>
+    <li>Questions that look answerable but are not still got an answer 9 times in 40. The relevance score cannot detect them.</li>
+    <li>Reranking helped on SQuAD but made results worse on scientific text.</li>
+    <li>The source check is a heuristic. It can miss swapped names and negations.</li>
+    <li>It runs as a single process on SQLite, so it suits a small team and does not scale out.</li>
+    <li>These are small test sets, and none uses real company documents.</li>
+  </ul>
+</section>
+
+<footer>Built by <a href="https://github.com/Mustafakamal423">Mustafa Kamal</a>.</footer>
+</main>
+</body>
+</html>
