@@ -1,4 +1,5 @@
 """FastAPI application."""
+import json
 import time
 from collections import defaultdict, deque
 from pathlib import Path
@@ -13,6 +14,7 @@ from .retrieval import MODES
 from .service import Services
 
 STATIC = Path(__file__).parent / "static"
+EVAL = Path(__file__).parent.parent / "eval"
 
 
 class ChatRequest(BaseModel):
@@ -77,7 +79,19 @@ def create_app(services: Services | None = None, chats_per_minute=30) -> FastAPI
 
     @app.get("/api/health")
     def health():
-        return {"status": "ok", "llm": bool(config.GEMINI_API_KEY)}
+        return {"status": "ok", "llm": bool(config.GEMINI_API_KEY),
+                "model": config.GEMINI_MODEL if config.GEMINI_API_KEY else "extractive"}
+
+    @app.get("/api/benchmarks")
+    def benchmarks():
+        """The published evaluation results (no tenant data), for the dashboard's leaderboard."""
+        out = {}
+        for key, name in (("beir", "results.json"), ("demo", "demo_results.json")):
+            try:
+                out[key] = json.loads((EVAL / name).read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                out[key] = None
+        return out
 
     # ---------- users and documents ----------
 
@@ -172,7 +186,7 @@ def create_app(services: Services | None = None, chats_per_minute=30) -> FastAPI
     @app.get("/api/analytics")
     def analytics(ctx: UserCtx = Depends(admin_user)):
         with svc().store.db.connect() as db:
-            rows = db.execute("SELECT * FROM queries WHERE tenant_id=? AND id > 0", (ctx.tenant_id,)).fetchall()
+            rows = db.execute("SELECT * FROM queries WHERE tenant_id=? AND id > 0 ORDER BY id", (ctx.tenant_id,)).fetchall()
             ratings = db.execute(
                 "SELECT f.rating, COUNT(*) n FROM feedback f JOIN queries q ON q.id=f.query_id "
                 "WHERE q.tenant_id=? GROUP BY f.rating", (ctx.tenant_id,)).fetchall()
@@ -187,6 +201,8 @@ def create_app(services: Services | None = None, chats_per_minute=30) -> FastAPI
             "tokens_in": sum(r["tokens_in"] or 0 for r in rows), "tokens_out": sum(r["tokens_out"] or 0 for r in rows),
             "cost_usd": round(sum(r["cost"] or 0 for r in rows), 4),
             "feedback": {("up" if r["rating"] > 0 else "down" if r["rating"] < 0 else "neutral"): r["n"] for r in ratings},
+            "series": [{"latency_ms": r["latency_ms"], "grounded": r["grounded"], "abstained": r["abstained"],
+                        "cached": r["cached"]} for r in rows[-60:]],
             "unanswered": [r["question"] for r in rows if r["abstained"]][-10:],
             "flagged_answers": [{"question": r["question"], "grounded": r["grounded"]} for r in rows if r["flagged"]][-10:],
         }

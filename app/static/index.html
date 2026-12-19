@@ -1,50 +1,308 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Knowledge Platform</title>
+<title>Enterprise Knowledge Platform</title>
 <style>
- :root{--ink:#1a1a1a;--muted:#666;--line:#d8dde3;--accent:#1f5f8b;--bg:#f6f8fa}
- *{box-sizing:border-box} body{font:15px/1.5 system-ui,sans-serif;margin:0;color:var(--ink);background:var(--bg)}
- header{background:#fff;border-bottom:1px solid var(--line);padding:10px 20px;display:flex;gap:12px;align-items:center}
- header h1{font-size:17px;margin:0;flex:1} input,button,select{font:inherit;padding:6px 10px;border:1px solid var(--line);border-radius:6px}
- button{background:var(--accent);color:#fff;border-color:var(--accent);cursor:pointer} button.ghost{background:#fff;color:var(--ink)}
- main{display:grid;grid-template-columns:320px 1fr;gap:16px;max-width:1100px;margin:16px auto;padding:0 16px}
- section{background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px} h2{font-size:14px;margin:0 0 10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
- .doc{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:13px}
- .msg{margin:12px 0;padding:10px 12px;border-radius:8px;background:var(--bg);white-space:pre-wrap}.msg.user{background:#e8f1f8}
- .cite{font-size:12px;color:var(--muted);border-left:3px solid var(--accent);padding-left:8px;margin:6px 0}
- .warn{color:#9a3412;font-size:12px}.row{display:flex;gap:8px}.row input{flex:1} pre{font-size:12px;overflow:auto}
+:root{--ink:#111827;--muted:#6b7280;--line:#e5e7eb;--soft:#f3f4f6;--bg:#f4f5f7;--green:#10b981;--green-d:#047857;--green-bg:#d1fae5;
+ --blue:#2563eb;--blue-bg:#e8f0fe;--navy:#1e4f9c;--orange:#e8890c;--red:#ef4444;--red-bg:#fef2f2;--amber-bg:#fef3c7;--amber:#92400e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+button,input{font:inherit;color:inherit}
+.top{display:flex;align-items:center;gap:14px;padding:14px 28px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.top h1{font-size:17px;margin:0;font-weight:650}.top .grow{flex:1}
+.logo{width:34px;height:34px;border-radius:11px;background:var(--green-bg);display:grid;place-items:center;color:var(--green-d)}
+.field{border:1px solid var(--line);border-radius:12px;padding:8px 14px;background:#fff;min-width:0}
+.field:focus{outline:2px solid var(--blue-bg);border-color:var(--blue)}
+.btn{border:1px solid var(--navy);background:#fff;color:var(--navy);border-radius:12px;padding:8px 16px;cursor:pointer;font-weight:550}
+.btn:hover{background:var(--blue-bg)}.btn.solid{background:var(--navy);color:#fff}.btn.solid:hover{background:#17407a}
+.btn.stop{border-color:#fca5a5;background:var(--red-bg);color:var(--red);border-radius:999px;padding:6px 16px}
+.btn:disabled{opacity:.5;cursor:default}
+.wrap{max-width:1240px;margin:22px auto;padding:0 22px;display:grid;gap:22px}
+.grid2{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:22px}
+.grid2e{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
+@media(max-width:900px){.grid2,.grid2e{grid-template-columns:1fr}}
+.card{background:#fff;border:1px solid #eceef2;border-radius:24px;padding:22px 26px;box-shadow:0 1px 2px rgba(16,24,40,.04),0 10px 30px rgba(16,24,40,.06);min-width:0}
+.head{display:flex;align-items:center;gap:14px;margin-bottom:14px}
+.head .ico{width:44px;height:44px;border-radius:50%;background:var(--green-bg);display:grid;place-items:center;color:var(--green-d)}
+.head h2{margin:0;font-size:15px;font-weight:650}.head small{color:var(--muted);display:block}
+.head .grow{flex:1}
+.card h3{margin:0 0 12px;font-size:15px;font-weight:650}
+.pills{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 14px}
+.pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:2px 11px;font-size:12px;color:#374151;background:#fff}
+.pill.green{background:var(--green-bg);border-color:#a7f3d0;color:var(--green-d)}.pill.amber{background:var(--amber-bg);border-color:#fde68a;color:var(--amber)}
+.pill.blue{background:var(--blue-bg);border-color:#c7d9fb;color:var(--navy)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--green);display:inline-block}.dot.off{background:#9ca3af}
+.row{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;color:#374151;margin-bottom:6px}
+.bar{height:9px;border-radius:99px;background:#e5e7eb;overflow:hidden}.bar i{display:block;height:100%;border-radius:99px;background:var(--green);transition:width .5s}
+.callout{border:1px solid var(--line);border-radius:18px;padding:12px 16px;margin:16px 0;background:#fafafa;position:relative}
+.callout small{letter-spacing:.08em;color:var(--muted);font-size:11px;text-transform:uppercase}
+.callout b{display:block;font-weight:500;margin-top:2px;padding-right:50px}
+.callout .tag{position:absolute;right:14px;top:12px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:14px;margin-top:8px}
+.kpi small{color:var(--muted);display:block;font-size:12px}.kpi b{font-size:20px;font-weight:650}
+.foot{margin-top:14px;border:1px solid var(--line);border-radius:14px;padding:8px 14px;font-size:12px;color:var(--muted);background:#fafafa}
+.meter{border:1px solid var(--line);border-radius:18px;padding:12px 16px;margin-bottom:12px}
+.meter .row{margin-bottom:8px}.meter .row b{font-size:15px;color:var(--ink)}
+.live{float:right;font-size:12px;color:var(--muted);font-weight:400}
+.sub{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.06em;text-transform:uppercase;margin:0 0 12px}
+.empty{color:var(--muted);padding:40px 10px;text-align:center;border:1px dashed var(--line);border-radius:14px}
+svg text{font:11px Inter,system-ui,sans-serif;fill:#6b7280}.legend{display:flex;justify-content:center;gap:22px;font-size:12px;color:#374151;margin-top:4px}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+/* chat */
+#chat{display:grid;gap:12px;max-height:440px;overflow:auto;padding:2px 4px 2px 0;margin-bottom:12px}
+.msg{padding:11px 15px;border-radius:18px;max-width:92%;white-space:pre-wrap;word-wrap:break-word}
+.msg.user{background:var(--blue-bg);justify-self:end;border-bottom-right-radius:6px}
+.msg.bot{background:#f8f9fb;border:1px solid var(--line);border-bottom-left-radius:6px}
+.meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.cite{margin-top:8px;border:1px solid var(--line);border-left:3px solid var(--green);border-radius:10px;padding:6px 10px;background:#fff;font-size:12px;color:#4b5563;white-space:normal}
+.cite b{color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.chip{cursor:pointer}.chip:hover{background:var(--soft)}
+.ask{display:flex;gap:10px}.ask .field{flex:1}
+.fb{margin-top:6px;display:flex;gap:6px}.fb button{border:1px solid var(--line);background:#fff;border-radius:10px;padding:1px 10px;cursor:pointer}
+/* docs */
+table{width:100%;border-collapse:collapse}
+th{font-size:12px;color:var(--muted);font-weight:600;text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}
+td{padding:10px 6px;border-bottom:1px solid #f1f2f4;font-size:13px}
+.lb tr{cursor:pointer}.lb tr:hover td{background:#f8fafc}.lb tr.sel td{background:var(--blue-bg)}
+.lb .rank{color:var(--muted);width:60px}.lb .top1 td{font-weight:700;font-size:15px}
+.upload{border:1px dashed #cbd5e1;border-radius:16px;padding:12px;margin-bottom:12px;display:grid;gap:8px}
+.upload input[type=file]{font-size:12px}
+.note{font-size:12px;color:var(--muted)}.err{color:#b42318;font-size:12px}
+.tile{border:1px solid var(--line);border-radius:16px;padding:12px 14px}.tile small{display:block;color:var(--muted);font-size:12px}
+.tile b{font-size:22px;font-weight:650}.tile b.ok{color:var(--green-d)}
+.hits{margin-top:10px;display:grid;gap:8px}.hit{border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-size:12px;color:#4b5563}
+.hit b{color:var(--ink)}
 </style></head><body>
-<header><h1>Enterprise Knowledge Platform</h1>
- <input id="key" type="password" placeholder="API key" size="28"><button class="ghost" id="save">Use key</button></header>
-<main>
- <div><section><h2>Documents</h2>
-   <input id="file" type="file"><input id="groups" placeholder="groups (comma separated, empty = everyone)" style="width:100%;margin:6px 0">
-   <button id="upload">Upload</button> <span id="upmsg" class="warn"></span><div id="docs"></div></section>
-  <section style="margin-top:16px"><h2>Analytics</h2><button class="ghost" id="refresh">Refresh</button><pre id="stats"></pre></section></div>
- <section><h2>Ask</h2><div id="chat"></div>
-  <div class="row"><input id="q" placeholder="Ask a question about your documents"><button id="ask">Ask</button></div></section>
-</main>
+
+<div class="top">
+ <div class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5m0 14h16M8 15l3-4 3 2 5-6"/></svg></div>
+ <h1>Enterprise Knowledge Platform</h1><span class="grow"></span>
+ <span class="pill" id="health"><span class="dot off"></span>connecting</span>
+ <input class="field" id="key" type="password" placeholder="API key" size="26" autocomplete="off">
+ <button class="btn" id="save">Use key</button>
+</div>
+
+<div class="wrap">
+
+ <div class="grid2">
+  <div class="card">
+   <div class="head"><div class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5m0 14h16M8 15l3-4 3 2 5-6"/></svg></div>
+    <div class="grow"><h2>System overview</h2><small id="subtitle">Paste an API key to begin</small></div>
+    <button class="btn stop" id="clear" title="Start a new conversation">Clear chat</button></div>
+   <div class="pills" id="pills"></div>
+   <div class="row"><span>Answer rate</span><b id="rateTxt">&ndash;</b></div>
+   <div class="bar"><i id="rateBar" style="width:0"></i></div>
+   <div class="callout"><small>Latest unanswered</small><span class="pill tag" id="unCount">0</span><b id="unText">None yet.</b></div>
+   <div class="kpis" id="kpis"></div>
+   <div class="foot" id="foot">Analytics are shown to admin users.</div>
+  </div>
+  <div class="card">
+   <h3>Quality monitor <span class="live" id="liveTag">Live</span></h3>
+   <div class="meter"><div class="row"><span>Grounded answers</span><b id="mGround">&ndash;</b></div><div class="bar"><i id="bGround"></i></div></div>
+   <div class="meter"><div class="row"><span>Cache hits</span><b id="mCache">&ndash;</b></div><div class="bar"><i id="bCache" style="background:#3b82f6"></i></div></div>
+   <div class="meter"><div class="row"><span>Positive feedback</span><b id="mFb">&ndash;</b></div><div class="bar"><i id="bFb" style="background:var(--orange)"></i></div></div>
+   <button class="btn" id="refresh" style="width:100%">Refresh</button>
+  </div>
+ </div>
+
+ <div class="grid2">
+  <div class="card">
+   <h3>Ask your documents</h3>
+   <div class="chips" id="chips"></div>
+   <div id="chat"></div>
+   <div class="ask"><input class="field" id="q" placeholder="Ask a question, or &ldquo;what is this document about?&rdquo;"><button class="btn solid" id="ask">Ask</button></div>
+   <div class="note" id="askNote" style="margin-top:8px"></div>
+  </div>
+  <div class="card">
+   <h3>Documents</h3>
+   <div class="upload"><input type="file" id="file"><input class="field" id="groups" placeholder="groups (comma separated, empty = everyone)">
+    <div style="display:flex;gap:10px;align-items:center"><button class="btn solid" id="upload">Upload</button><span class="note" id="upmsg"></span></div></div>
+   <table><thead><tr><th>Name</th><th>Chunks</th><th>Access</th></tr></thead><tbody id="docs"></tbody></table>
+   <div class="empty" id="docsEmpty" style="display:none;margin-top:10px">No documents visible to this key.</div>
+  </div>
+ </div>
+
+ <div class="grid2e">
+  <div class="card"><h3>Response latency</h3><div id="chLat"></div></div>
+  <div class="card"><h3>Groundedness</h3><div id="chGround"></div></div>
+ </div>
+
+ <div class="card" id="lbCard" style="display:none">
+  <h3>Find the best retrieval mode</h3>
+  <div class="note" id="lbNote" style="margin:-6px 0 14px"></div>
+  <div class="grid2">
+   <div><div class="sub">&#x1F4CA; Quality leaderboard</div>
+    <table class="lb"><thead><tr><th>Ranking</th><th>Retrieval mode</th><th>Quality index (nDCG@10)</th></tr></thead><tbody id="lb"></tbody></table></div>
+   <div class="card" style="box-shadow:none;border-radius:18px" id="detail"></div>
+  </div>
+  <h3 style="margin-top:22px">Highlights</h3>
+  <div class="grid2e" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+   <div><div class="sub">Quality &middot; higher is better</div><div id="bQ"></div></div>
+   <div><div class="sub">Recall@10 &middot; higher is better</div><div id="bR"></div></div>
+   <div><div class="sub">Median latency (ms) &middot; lower is better</div><div id="bL"></div></div>
+  </div>
+ </div>
+
+ <div class="card" id="demoCard" style="display:none">
+  <h3>Company-documents evaluation</h3>
+  <div class="note" id="demoNote" style="margin:-6px 0 14px"></div>
+  <div class="kpis" id="demoTiles"></div>
+ </div>
+</div>
+
 <script>
-const $=id=>document.getElementById(id); let conv=null;
-const H=()=>({'X-API-Key':localStorage.getItem('kp_key')||''});
+const $=id=>document.getElementById(id);
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e};
-async function api(path,opt={}){const r=await fetch(path,{...opt,headers:{...H(),...(opt.headers||{})}});
-  const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.detail||r.statusText);return d}
-$('key').value=localStorage.getItem('kp_key')||'';
-$('save').onclick=()=>{localStorage.setItem('kp_key',$('key').value.trim());load()};
-async function load(){try{const d=await api('/api/documents');$('docs').replaceChildren(...d.map(x=>{
-  const r=el('div','doc');r.append(el('span','',x.title+' ('+x.chunks+')'),el('span','',x.public?'everyone':x.groups));return r}))}catch(e){$('docs').textContent=e.message}}
-$('upload').onclick=async()=>{const f=$('file').files[0];if(!f)return;const fd=new FormData();fd.append('file',f);fd.append('groups',$('groups').value);
-  $('upmsg').textContent='uploading...';try{const d=await api('/api/documents',{method:'POST',body:fd});$('upmsg').textContent=d.chunks+' chunks indexed';load()}catch(e){$('upmsg').textContent=e.message}};
-async function ask(){const q=$('q').value.trim();if(!q)return;$('q').value='';$('chat').append(el('div','msg user',q));
-  const wait=el('div','msg','...');$('chat').append(wait);
-  try{const d=await api('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q,conversation_id:conv})});
-   conv=d.conversation_id;wait.textContent=d.answer;
-   if(d.flagged)wait.append(el('div','warn','Some statements may not be fully supported by the sources. Please verify.'));
-   d.citations.forEach(c=>wait.append(el('div','cite','['+c.n+'] '+c.title+(c.page?' p.'+c.page:'')+(c.section?' - '+c.section:'')+': '+c.snippet)));
-   const fb=el('div');[['👍',1],['👎',-1]].forEach(([t,v])=>{const b=el('button','ghost',t);b.onclick=()=>api('/api/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query_id:d.query_id,rating:v})}).then(()=>b.textContent='✓');fb.append(b,' ')});wait.append(fb);
-  }catch(e){wait.textContent=e.message}}
+const key=()=>localStorage.getItem('kp_key')||'';
+let conv=null,isAdmin=false,benchLoaded=false;
+async function api(path,opt={}){
+  const r=await fetch(path,{...opt,headers:{'X-API-Key':key(),...(opt.headers||{})}});
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok)throw Object.assign(new Error(typeof d.detail==='string'?d.detail:r.statusText),{status:r.status});
+  return d}
+const JSONH={'Content-Type':'application/json'};
+const pct=v=>Math.round(v)+'%';
+
+/* ---------- charts (inline SVG) ---------- */
+function ema(v,a=.3){let s=v[0];return v.map(x=>(s=a*x+(1-a)*s))}
+function lineChart(host,{series,fmt=v=>String(Math.round(v*100)/100),yMin,yMax,avg}){
+  const n=Math.max(0,...series.map(s=>s.values.length));
+  if(n<2){host.innerHTML='<div class="empty">Ask a few questions to see this chart.</div>';return}
+  const W=560,H=230,L=48,R=14,T=14,B=28,all=series.flatMap(s=>s.values);
+  let lo=yMin??Math.min(...all),hi=yMax??Math.max(...all);const pad=((hi-lo)||1)*.1;
+  if(yMin===undefined)lo-=pad; if(yMax===undefined)hi+=pad;
+  const x=i=>L+(W-L-R)*i/(n-1),y=v=>T+(H-T-B)*(1-(v-lo)/(hi-lo));
+  let g='';
+  for(let k=0;k<5;k++){const v=lo+(hi-lo)*k/4;g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="#eef0f3"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end">${fmt(v)}</text>`}
+  [...new Set([0,.25,.5,.75,1].map(f=>Math.round((n-1)*f)))].forEach(i=>g+=`<text x="${x(i)}" y="${H-8}" text-anchor="middle">${i+1}</text>`);
+  if(avg!==undefined)g+=`<line x1="${L}" x2="${W-R}" y1="${y(avg)}" y2="${y(avg)}" stroke="#93a4bf" stroke-dasharray="4 4"/><text x="${W-R-4}" y="${y(avg)-5}" text-anchor="end">avg ${fmt(avg)}</text>`;
+  series.forEach(s=>{const d=s.values.map((v,i)=>`${i?'L':'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(' ');
+    g+=`<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.w||2}" stroke-linejoin="round" opacity="${s.o||1}"/>`;
+    if(s.dots)s.values.forEach((v,i)=>g+=`<circle cx="${x(i)}" cy="${y(v)}" r="6" fill="transparent"><title>#${i+1}: ${fmt(v)}</title></circle>`)});
+  host.innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="100%">${g}</svg><div class="legend">${series.map(s=>`<span><i style="background:${s.color}"></i>${s.name}</span>`).join('')}</div>`}
+function barChart(host,items,fmt=v=>String(v)){
+  const W=330,H=250,L=44,R=8,T=26,B=58,max=Math.max(...items.map(i=>i.value))*1.12||1,bw=(W-L-R)/items.length;
+  const shade=i=>{const a=[30,79,156],b=[106,165,240],t=items.length>1?i/(items.length-1):0;return`rgb(${a.map((c,k)=>Math.round(c+(b[k]-c)*t)).join(',')})`};
+  let g='';items.forEach((it,i)=>{const h=(H-T-B)*it.value/max,x=L+i*bw+bw*.2,w=bw*.6,y=H-B-h;
+    g+=`<rect x="${x}" y="${y}" width="${w}" height="${Math.max(h,2)}" rx="3" fill="${shade(i)}"><title>${it.label}: ${fmt(it.value)}</title></rect>
+    <text x="${x+w/2}" y="${y-6}" text-anchor="middle" style="fill:#111827;font-weight:600">${fmt(it.value)}</text>
+    <text transform="translate(${x+w/2},${H-B+14}) rotate(-28)" text-anchor="end">${it.label}</text>`});
+  host.innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="100%"><line x1="${L}" x2="${W-R}" y1="${H-B}" y2="${H-B}" stroke="#e5e7eb"/>${g}</svg>`}
+
+/* ---------- state loading ---------- */
+async function health(){try{const h=await api('/api/health');$('health').innerHTML='<span class="dot"></span>'+(h.llm?'online · '+h.model:'online · extractive mode');return h}
+  catch{$('health').innerHTML='<span class="dot off"></span>offline'}}
+async function loadDocs(){
+  try{const d=await api('/api/documents');const b=$('docs');b.replaceChildren();
+    d.forEach(x=>{const r=el('tr');r.append(el('td','',x.title),el('td','',x.chunks),el('td','',x.public?'everyone':x.groups));b.append(r)});
+    $('docsEmpty').style.display=d.length?'none':'block';$('askNote').textContent='';return d}
+  catch(e){$('askNote').textContent=e.status===401?'Paste your API key at the top right, then press "Use key".':e.message;return null}}
+const kpi=(l,v)=>`<div class="kpi"><small>${l}</small><b>${v}</b></div>`;
+async function loadStats(docs){
+  const h=await health();const pills=$('pills');pills.replaceChildren();
+  const chip=(t,c='')=>{const p=el('span','pill '+c,t);pills.append(p)};
+  chip('Hybrid retrieval','green');chip(h&&h.llm?'LLM: '+h.model:'Extractive answers',h&&h.llm?'blue':'amber');
+  if(docs){chip(docs.length+' documents');chip(docs.reduce((a,d)=>a+d.chunks,0)+' chunks indexed')}
+  $('subtitle').textContent=docs?`Ready · hybrid retrieval over ${docs.length} documents`:'Paste an API key to begin';
+  try{const a=await api('/api/analytics');isAdmin=true;
+    const answered=a.queries?100-a.abstained_pct:0;
+    $('rateTxt').textContent=a.queries?pct(answered)+' answered':'no queries yet';$('rateBar').style.width=(a.queries?answered:0)+'%';
+    const un=a.unanswered;$('unCount').textContent=un.length;$('unText').textContent=un.length?un[un.length-1]:'None yet.';
+    $('kpis').innerHTML=kpi('Queries',a.queries)+kpi('Median latency',Math.round(a.latency_ms.p50)+' ms')+kpi('p95 latency',Math.round(a.latency_ms.p95)+' ms')
+      +kpi('Tokens in/out',a.tokens_in+' / '+a.tokens_out)+kpi('Cost (USD)',a.cost_usd)+kpi('Flagged',pct(a.flagged_pct));
+    const up=a.feedback.up||0,dn=a.feedback.down||0;
+    $('foot').textContent=`Feedback: ${up} helpful, ${dn} not helpful · Abstained ${pct(a.abstained_pct)} · Cache hits ${pct(a.cache_hit_pct)}`;
+    const meter=(t,b,v)=>{$(t).textContent=v===null?'–':pct(v);$(b).style.width=(v||0)+'%'};
+    meter('mGround','bGround',a.queries?100-a.flagged_pct:null);meter('mCache','bCache',a.queries?a.cache_hit_pct:null);
+    meter('mFb','bFb',up+dn?100*up/(up+dn):null);
+    const s=a.series||[],lat=s.filter(r=>!r.cached).map(r=>r.latency_ms),gr=s.filter(r=>!r.abstained).map(r=>r.grounded);
+    lineChart($('chLat'),{series:[{name:'Latency (ms)',color:'#60a5fa',values:lat,o:.55,dots:true},{name:'Smoothed',color:'#e8890c',values:lat.length>1?ema(lat):lat,w:2.5}],
+      fmt:v=>Math.round(v),avg:lat.length?lat.reduce((x,y)=>x+y,0)/lat.length:undefined});
+    lineChart($('chGround'),{series:[{name:'Groundedness score',color:'#e8890c',values:gr,w:2.5,dots:true}],yMin:0,yMax:1,fmt:v=>(Math.round(v*100)/100).toFixed(2)})
+  }catch(e){isAdmin=false;if(e.status===403||e.status===401){$('foot').textContent=e.status===403?'Analytics are shown to admin users.':'Paste an API key to see analytics.'}
+    $('chLat').innerHTML=$('chGround').innerHTML='<div class="empty">Charts are shown to admin users.</div>'}}
+async function refreshAll(){const d=await loadDocs();await loadStats(d)}
+
+/* ---------- leaderboard ---------- */
+const MODE={bm25:{n:'BM25 only',t:['keyword'],d:'Keyword search (SQLite FTS5, BM25 with stemming). The fastest option, but it misses synonyms and paraphrases.'},
+ vector:{n:'Vector only (bge-small)',t:['semantic'],d:'Dense embeddings searched in Qdrant. Understands meaning and paraphrase, but is weaker on exact names and numbers.'},
+ hybrid:{n:'Hybrid (BM25 + vector, RRF)',t:['hybrid','RRF'],d:'Keyword and vector results fused with Reciprocal Rank Fusion. The most accurate mode on this benchmark.'},
+ hybrid_rerank:{n:'Hybrid + cross-encoder rerank',t:['hybrid','rerank'],d:'Hybrid results re-scored by a cross-encoder. Slower, and it scored lower on scientific text here; it is what makes the "I don\'t know" threshold usable on company documents.'}};
+let bench=null,selMode=null;
+function showDetail(m){
+  selMode=m;const r=bench.results[m],info=MODE[m];
+  [...$('lb').children].forEach(tr=>tr.classList.toggle('sel',tr.dataset.m===m));
+  const box=$('detail');box.replaceChildren();
+  const t=el('div','head');t.append(el('div','ico','◎'));const hh=el('div','grow');hh.append(el('h2','',info.n),el('small','',`nDCG@10 ${r['ndcg@10'].toFixed(3)} · Recall@10 ${r['recall@10'].toFixed(3)} · p50 ${Math.round(r.latency_p50_ms)} ms`));t.append(hh);
+  const tags=el('div','pills');info.t.forEach(x=>tags.append(el('span','pill',x)));
+  box.append(t,tags,el('p','note',info.d));
+  const f=el('div','ask');const inp=el('input','field');inp.placeholder='Try a query in this mode';const go=el('button','btn solid','Try in search');f.append(inp,go);
+  const out=el('div','hits');
+  go.onclick=async()=>{if(!inp.value.trim())return;out.replaceChildren(el('div','note','searching…'));
+    try{const d=await api('/api/search',{method:'POST',headers:JSONH,body:JSON.stringify({query:inp.value,mode:m,k:4})});out.replaceChildren();
+      if(!d.hits.length)out.append(el('div','note','No visible documents matched.'));
+      d.hits.forEach(h=>{const c=el('div','hit');c.append(el('b','',h.title+(h.page?' p.'+h.page:'')+'  ·  score '+h.score),el('div','',h.text.slice(0,150)+'…'));out.append(c)});
+      out.append(el('div','note',`${d.timings.total_ms} ms`))}catch(e){out.replaceChildren(el('div','err',e.status===401?'Paste your API key first.':e.message))}};
+  inp.onkeydown=e=>{if(e.key==='Enter')go.onclick()};
+  box.append(f,out)}
+async function loadBench(){
+  try{const b=await api('/api/benchmarks');bench=b.beir;const demo=b.demo;
+    if(bench){$('lbCard').style.display='block';
+      $('lbNote').textContent=`Measured on BEIR SciFact: ${bench.documents.toLocaleString()} documents, ${bench.queries} labelled queries. CPU only. Higher quality index is better.`;
+      const order=Object.keys(bench.results).sort((a,c)=>bench.results[c]['ndcg@10']-bench.results[a]['ndcg@10']);
+      const body=$('lb');body.replaceChildren();
+      order.forEach((m,i)=>{const r=bench.results[m],tr=el('tr',i?'':'top1');tr.dataset.m=m;
+        tr.append(el('td','rank',i+1),el('td','',MODE[m].n),el('td','',r['ndcg@10'].toFixed(3)));tr.onclick=()=>showDetail(m);body.append(tr)});
+      const pick=k=>order.map(m=>({label:MODE[m].n.replace(' (bge-small)','').replace(' (BM25 + vector, RRF)',' (RRF)').replace('Hybrid + cross-encoder rerank','Hybrid + rerank'),value:bench.results[m][k]}));
+      barChart($('bQ'),pick('ndcg@10'),v=>v.toFixed(2));barChart($('bR'),pick('recall@10'),v=>v.toFixed(2));
+      barChart($('bL'),pick('latency_p50_ms').sort((a,c)=>a.value-c.value),v=>Math.round(v));
+      showDetail(order[0])}
+    if(demo){const a=demo.answers,h=demo.hallucination_check;$('demoCard').style.display='block';
+      $('demoNote').textContent=`8 fictional documents (3 restricted), 5 users, ${a.answerable} answerable, ${a.unanswerable} unanswerable and ${a.restricted_questions} restricted questions. Small corpus written for testing, so treat it as a regression test (see README).`;
+      const tile=(l,v,ok)=>`<div class="tile"><small>${l}</small><b class="${ok?'ok':''}">${v}</b></div>`;
+      $('demoTiles').innerHTML=tile('Permission leaks',a.PERMISSION_LEAKS+' / '+a.restricted_questions,a.PERMISSION_LEAKS===0)
+        +tile('Restricted questions refused',a.restricted_abstained+' / '+a.restricted_questions,true)
+        +tile('Unanswerable refused',a.correctly_abstained+' / '+a.unanswerable,true)
+        +tile('Answered correctly',a.correct+' / '+a.answerable,true)
+        +tile('Invented sentences caught',h.invented_sentence_caught.replace('/',' / '),true)
+        +tile('Changed numbers caught',h.changed_number_caught.replace('/',' / '),true)
+        +tile('Right document at rank 1',pct(100*demo.retrieval['hit@1']),true)}
+  }catch{}}
+
+/* ---------- chat ---------- */
+const SUGGEST=['What is this document about?','What documents do I have?','How many days of annual leave do employees get?','What is the total budget for 2027?'];
+SUGGEST.forEach(s=>{const c=el('span','pill chip',s);c.onclick=()=>{$('q').value=s;ask()};$('chips').append(c)});
+async function ask(){
+  const q=$('q').value.trim();if(!q)return;$('q').value='';
+  const chat=$('chat');chat.append(el('div','msg user',q));const bot=el('div','msg bot','Thinking…');chat.append(bot);chat.scrollTop=chat.scrollHeight;
+  try{const d=await api('/api/chat',{method:'POST',headers:JSONH,body:JSON.stringify({question:q,conversation_id:conv})});
+    conv=d.conversation_id;bot.textContent=d.answer;
+    const meta=el('div','meta');
+    if(d.intent==='overview')meta.append(el('span','pill blue','Overview'));
+    if(!d.abstained)meta.append(el('span','pill '+(d.flagged?'amber':'green'),d.flagged?'Verify sources':'Grounded '+Math.round(d.grounded*100)+'%'));
+    else meta.append(el('span','pill','No answer in your documents'));
+    if(d.timings&&d.timings.cached)meta.append(el('span','pill','cached'));
+    meta.append(el('span','pill',(d.timings.total_ms/1000).toFixed(1)+' s'));
+    (d.also_searched||[]).forEach(s=>meta.append(el('span','pill','also searched: '+s)));
+    bot.append(meta);
+    if(d.flagged)bot.append(el('div','err','Some statements may not be fully supported by the sources. Please verify.'));
+    const seen=new Set();
+    d.citations.forEach(c=>{if(seen.has(c.title+c.section))return;seen.add(c.title+c.section);
+      const k=el('div','cite');k.append(el('b','','['+c.n+'] '+c.title+(c.page?' · p.'+c.page:'')+(c.section?' · '+c.section:'')),el('div','',c.snippet.slice(0,170)+(c.snippet.length>170?'…':'')));bot.append(k)});
+    const fb=el('div','fb');[['Helpful',1],['Not helpful',-1]].forEach(([t,v])=>{const b=el('button','',t);
+      b.onclick=()=>api('/api/feedback',{method:'POST',headers:JSONH,body:JSON.stringify({query_id:d.query_id,rating:v})}).then(()=>{b.textContent='✓ '+t;loadStats(null).catch(()=>{})});fb.append(b)});
+    bot.append(fb);loadStats(null).catch(()=>{})
+  }catch(e){bot.textContent=e.status===401?'Paste your API key at the top right first.':e.status===429?'Too many questions, slow down for a moment.':e.message}
+  chat.scrollTop=chat.scrollHeight}
+
+/* ---------- wiring ---------- */
+$('key').value=key();
+$('save').onclick=()=>{localStorage.setItem('kp_key',$('key').value.trim());conv=null;$('chat').replaceChildren();refreshAll()};
 $('ask').onclick=ask;$('q').onkeydown=e=>{if(e.key==='Enter')ask()};
-$('refresh').onclick=async()=>{try{$('stats').textContent=JSON.stringify(await api('/api/analytics'),null,1)}catch(e){$('stats').textContent=e.message}};
-if(localStorage.getItem('kp_key'))load();
+$('refresh').onclick=refreshAll;
+$('clear').onclick=()=>{conv=null;$('chat').replaceChildren()};
+$('upload').onclick=async()=>{const f=$('file').files[0];if(!f)return;const fd=new FormData();fd.append('file',f);fd.append('groups',$('groups').value);
+  $('upmsg').textContent='uploading…';try{const d=await api('/api/documents',{method:'POST',body:fd});$('upmsg').textContent=d.chunks+' chunks indexed';refreshAll()}
+  catch(e){$('upmsg').textContent=e.status===401?'Paste your API key first.':e.message}};
+loadBench();health();if(key())refreshAll();else{lineChart($('chLat'),{series:[]});lineChart($('chGround'),{series:[]})}
+setInterval(health,20000);
 </script></body></html>

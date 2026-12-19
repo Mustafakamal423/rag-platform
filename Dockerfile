@@ -4,6 +4,7 @@ ENV PYTHONUNBUFFERED=1 RAG_DATA=/data RAG_MODELS=/models
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
+COPY eval/results.json eval/demo_results.json ./eval/
 RUN useradd -m rag && mkdir -p /data /models && chown rag /data /models
 USER rag
 EXPOSE 8000

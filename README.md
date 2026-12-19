@@ -31,7 +31,7 @@ upload (pdf/docx/xlsx/txt/md/url) -> structure-aware chunks (180 words, 30 overl
   reach restricted documents or force an answer. Normal questions are unaffected (no extra model call).
 - **Other**: per-user conversation memory with follow-up rewriting, answer cache scoped by tenant + groups,
   SSRF-guarded URL ingest (re-validated on each redirect), upload limits, rate limiting (30 chats/min),
-  feedback, analytics (latency, tokens, abstain rate), a small web UI at `/`.
+  feedback, analytics (latency, tokens, abstain rate), a dashboard UI at `/` (chat, documents, live latency and groundedness charts, the retrieval leaderboard, and the evaluation results).
 - **LLM**: Gemini over REST when `GEMINI_API_KEY` is set. Without a key it falls back to extractive answers
   (best-matching source sentences, verbatim), so the whole pipeline is testable offline.
 
@@ -71,7 +71,7 @@ Extractive answers (no LLM), real embedder and reranker.
 | Invented sentence flagged | 21/21 |
 | Changed number flagged | 17/18 |
 | Faithful answers wrongly flagged | 1/21 |
-| Latency p50 / p95 | 269 ms / 326 ms |
+| Latency p50 / p95 | 640 ms / 836 ms in the committed run (269 / 326 ms in an earlier, quieter run; CPU load matters) |
 
 **Abstention threshold** was tuned on half the questions (even indices) and scored on the other half:
 held-out balanced accuracy 0.95. The default of -6.0 I started with scored 0.94 on all questions; the tuned
