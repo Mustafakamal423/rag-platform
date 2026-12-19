@@ -21,6 +21,13 @@ were what when where which who why will with you your do does did can could shou
 there their they them we our not no if so""".split())
 
 
+PERSONAL = "user:"
+
+
+def personal_group(user_id):
+    return f"{PERSONAL}{user_id}"
+
+
 def hash_key(key):
     return hashlib.sha256(key.encode()).hexdigest()
 
@@ -75,7 +82,8 @@ class Store:
         with self.db.connect() as db:
             user_id = db.execute(
                 "INSERT INTO users(tenant_id, name, groups, is_admin, key_hash) VALUES(?,?,?,?,?)",
-                (tenant_id, name, ",".join(sorted(set(groups))), int(is_admin), hash_key(key))).lastrowid
+                (tenant_id, name, ",".join(sorted({g for g in groups if not g.startswith(PERSONAL)})), int(is_admin),
+                 hash_key(key))).lastrowid
         return user_id, key
 
     def user_for_key(self, key):
@@ -84,6 +92,8 @@ class Store:
         if not row:
             return None
         groups = tuple(g for g in row["groups"].split(",") if g)
+        if not row["is_admin"]:   # a group of one, for files an employee keeps to themselves
+            groups += (personal_group(row["id"]),)
         return UserCtx(row["id"], row["tenant_id"], groups, bool(row["is_admin"]), row["name"])
 
     def ensure_admin(self, tenant_name, key):

@@ -115,16 +115,17 @@ td{padding:10px 6px;border-bottom:1px solid #f1f2f4;font-size:13px}
 
 <div class="wrap">
 
- <section class="view" id="view-documents">
-  <div class="card narrow" id="addCard">
+ <div class="card narrow" id="addCard">
    <h3>Add a document</h3>
    <div class="upload">
     <input type="file" id="file" aria-label="File" accept=".pdf,.docx,.xlsx,.txt,.md">
     <div class="inline"><input class="field" id="url" aria-label="Web address" placeholder="or paste a web page address"><button class="btn" id="addUrl">Add web page</button></div>
     <input class="field" id="groups" aria-label="Who can see it">
+    <div class="note" id="private" hidden>Only you and the admin will see what you add.</div>
     <div class="inline"><button class="btn solid" id="upload">Upload file</button><span class="note" id="upmsg" role="status"></span></div>
    </div>
   </div>
+ <section class="view" id="view-documents">
   <div class="card narrow">
    <div class="titlebar"><h3 style="margin:0">Documents</h3><span class="grow" style="flex:1"></span><button class="btn" id="askAll">Ask all documents</button></div>
    <div class="note">Open a document to ask about it.</div>
@@ -343,6 +344,7 @@ function show(view){
   if(view==='admin'&&!(me&&me.is_admin))view='documents';
   document.querySelectorAll('.view').forEach(v=>v.hidden=v.id!=='view-'+view);
   document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.view===(view==='chat'?'documents':view)));
+  const card=$('addCard');card.hidden=!me||!(view==='documents'||view==='chat');card.style.order=view==='chat'?1:-1;
   if(view==='admin'){loadStats();loadUsers()}
   if(view==='documents')loadDocs();
   if(view==='history')loadHistory()}
@@ -350,7 +352,7 @@ document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>show(b.datase
 async function health(){try{const h=await api('/api/health');$('health').innerHTML='<span class="dot"></span>'+(h.llm?'online':'online, without AI writing')}
   catch{$('health').innerHTML='<span class="dot off"></span>offline'}}
 const day=s=>s?new Date(s.replace(' ','T')+'Z').toLocaleString([], {dateStyle:'medium',timeStyle:'short'}):'';
-const audience=x=>x.public?'everyone':x.groups;
+const audience=x=>x.public?'everyone':(x.groups||'').replace(/user:(\d+)/g,(_,id)=>me&&+id===me.id?'only you':'one employee');
 
 /* ---------- documents ---------- */
 async function loadDocs(){
@@ -364,7 +366,7 @@ async function loadDocs(){
   catch(e){$('upmsg').textContent=say(e)}}
 async function added(request){
   $('upmsg').textContent='Reading…';
-  try{const d=await request();$('upmsg').textContent='';openChat({id:d.doc_id,title:d.title},null,
+  try{const d=await request();$('upmsg').textContent='';$('file').value='';$('url').value='';openChat({id:d.doc_id,title:d.title},null,
       d.duplicate?'This document was already there.':'Added. Ask anything about it.')}
   catch(e){$('upmsg').textContent=say(e)}}
 $('upload').onclick=()=>{const f=$('file').files[0];if(!f){$('upmsg').textContent='Choose a file first.';return}
@@ -449,8 +451,9 @@ function enter(){
   $('adminTab').hidden=!me.is_admin;$('who').textContent=me.name+' · '+(me.is_admin?'admin':'employee');
   const g=$('groups');
   if(me.is_admin){g.placeholder='Who can see it: group names separated by commas (empty = everyone)';g.value=''}
-  else{g.placeholder='Which of your groups can see it';g.value=me.groups.join(', ')}
-  $('addCard').hidden=!me.is_admin&&!me.groups.length;
+  else{g.placeholder='Which of your groups can see it (empty = only you and the admin)';g.value=me.groups.join(', ')}
+  g.hidden=!me.is_admin&&!me.groups.length;
+  $('private').hidden=!g.hidden;
   show('documents');loadBench()}
 async function signIn(accessKey,role){
   const mine=++session;

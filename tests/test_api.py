@@ -42,7 +42,7 @@ def test_upload_validation_and_permissions(world):
     ok = client.post("/api/documents", files={"file": ("a.md", b"# T\nSome text here.")}, data={"groups": ""}, headers=h["root"])
     assert ok.status_code == 200 and ok.json()["chunks"] == 1
     assert client.post("/api/documents", files={"file": ("a.exe", b"MZ")}, headers=h["root"]).status_code == 400
-    assert client.post("/api/documents", files={"file": ("a.md", b"# T\ntext here.")}, data={"groups": ""},
+    assert client.post("/api/documents", files={"file": ("a.md", b"# T\ntext here.")}, data={"groups": "finance"},
                        headers=h["bob"]).status_code == 403
     assert client.post("/api/documents/url", json={"url": "http://127.0.0.1:8000/"}, headers=h["root"]).status_code == 400
 
@@ -164,3 +164,18 @@ def test_admin_key_from_the_environment(services):
     services.store.ensure_admin("company", key)
     assert services.store.user_for_key(key).is_admin
     assert len(services.store.list_users(services.store.create_tenant("company"))) == 1
+
+
+def test_an_employee_without_a_group_can_keep_a_private_file(world):
+    services, users = world
+    client, h = client_for(world)
+    dave = services.store.create_user(users["root"][0].tenant_id, "dave", ["user:1"])[1]
+    d = {"x-api-key": dave}
+    assert client.get("/api/me", headers=d).json()["groups"] == []   # cannot be given someone's personal group
+    made = client.post("/api/documents", files={"file": ("mine.txt", b"My locker code is kept here.")}, headers=d)
+    assert made.status_code == 200
+    seen = lambda who: [x["title"] for x in client.get("/api/documents", headers=who).json()]
+    assert "mine.txt" in seen(d) and "mine.txt" in seen(h["root"])
+    assert "mine.txt" not in seen(h["alice"]) and "mine.txt" not in seen(h["bob"])
+    hits = client.post("/api/search", json={"query": "locker code"}, headers=h["alice"]).json()["hits"]
+    assert all(x["title"] != "mine.txt" for x in hits)

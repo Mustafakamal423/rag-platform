@@ -3,7 +3,7 @@ import threading
 
 from . import config, ingest
 from .embed import Embedder, Reranker
-from .index import Store
+from .index import Store, personal_group
 from .rag import RagEngine
 from .retrieval import Retriever
 
@@ -20,11 +20,14 @@ class Services:
         self.engine = RagEngine(self.store, self.retriever, self.embedder)
 
     def check_upload_groups(self, ctx, groups):
-        """Admins may assign any group or none (whole tenant). Others only to groups they belong to."""
+        """Admins may assign any group or none (whole tenant). Others only to groups they belong to; with none
+        chosen the file is private to them (admins can see it too)."""
         groups = [g.strip() for g in groups if g.strip()]
         if ctx.is_admin:
             return groups
-        if not groups or not set(groups) <= set(ctx.groups):
+        if not groups:
+            return [personal_group(ctx.user_id)]
+        if not set(groups) <= set(ctx.groups):
             raise PermissionError("you can only share documents with groups you belong to")
         return groups
 

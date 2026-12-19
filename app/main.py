@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from . import config
-from .index import StorageError
+from .index import PERSONAL, StorageError
 from .models import UserCtx
 from .retrieval import MODES
 from .service import Services
@@ -123,7 +123,8 @@ def create_app(services: Services | None = None, chats_per_minute=30) -> FastAPI
 
     @app.get("/api/me")
     def me(ctx: UserCtx = Depends(current_user)):
-        return {"id": ctx.user_id, "name": ctx.name, "groups": list(ctx.groups), "is_admin": ctx.is_admin}
+        return {"id": ctx.user_id, "name": ctx.name, "is_admin": ctx.is_admin,
+                "groups": [g for g in ctx.groups if not g.startswith(PERSONAL)]}
 
     @app.post("/api/documents")
     def upload(file: UploadFile = File(...), groups: str = Form(""), ctx: UserCtx = Depends(current_user)):

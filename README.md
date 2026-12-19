@@ -25,7 +25,8 @@ upload (pdf/docx/xlsx/txt/md/url) -> chunks up to 180 words (30 overlap; short p
 - **Hybrid retrieval**: BM25 (SQLite FTS5, porter stemming) + dense vectors (Qdrant), fused with RRF (k=60).
 - **Contextual chunk headers**: each chunk is indexed as `title > section: text`.
 - **Access control**: tenant isolation and document groups are SQL / Qdrant-payload predicates in the index query,
-  then re-checked when results are loaded. Admins see their whole tenant. API keys are stored as SHA-256 hashes.
+  then re-checked when results are loaded. Admins see their whole tenant. An employee who uploads
+  without choosing a group gets a private file that only they and admins can see. API keys are stored as SHA-256 hashes.
 - **Abstention**: if the best reranker score is below a threshold, it says it could not find the answer.
 - **Groundedness check**: answer sentences must be close to a source chunk, every figure in the answer must appear
   in the retrieved text, and citations must point to sources that were provided.
@@ -199,7 +200,7 @@ analysis (`bandit`) and a Docker build with a health and authentication check.
 ### Tests
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest -q    # 76 tests, offline (test doubles for embedder and reranker)
+.\.venv\Scripts\python.exe -m pytest -q    # 78 tests, offline (test doubles for embedder and reranker)
 ```
 
 They cover cross-tenant and cross-group isolation, API-key handling, ingest limits and the SSRF guard, RRF,

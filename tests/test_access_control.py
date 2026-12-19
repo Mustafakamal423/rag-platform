@@ -72,7 +72,8 @@ def test_non_admin_can_only_share_with_own_groups(world):
     services, users = world
     alice = users["alice"][0]
     services.ingest_file(alice, "notes.md", b"# Notes\nQuarterly forecast.", ["finance"])
-    with pytest.raises(PermissionError):
-        services.ingest_file(alice, "oops.md", b"# x\ntext here.", [])            # would make it public
+    private = services.ingest_file(alice, "mine.md", b"# x\ntext here.", [])   # no group: private, never public
+    assert private["groups"] == [f"user:{alice.user_id}"]
+    assert "mine.md" not in [d["title"] for d in services.store.list_documents(users["bob"][0])]
     with pytest.raises(PermissionError):
         services.ingest_file(alice, "oops.md", b"# x\ntext here.", ["hr"])         # not her group
