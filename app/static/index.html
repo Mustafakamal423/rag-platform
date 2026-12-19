@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Enterprise Knowledge Platform</title>
+<title>Ask your company documents</title>
 <style>
 :root{--ink:#111827;--muted:#6b7280;--line:#e5e7eb;--soft:#f3f4f6;--bg:#f4f5f7;--green:#10b981;--green-d:#047857;--green-bg:#d1fae5;
  --blue:#2563eb;--blue-bg:#e8f0fe;--navy:#1e4f9c;--orange:#e8890c;--red:#ef4444;--red-bg:#fef2f2;--amber-bg:#fef3c7;--amber:#92400e}
@@ -55,7 +55,7 @@ svg text{font:11px Inter,system-ui,sans-serif;fill:#6b7280}.legend{display:flex;
 .meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .cite{margin-top:8px;border:1px solid var(--line);border-left:3px solid var(--green);border-radius:10px;padding:6px 10px;background:#fff;font-size:12px;color:#4b5563;white-space:normal}
 .cite b{color:var(--ink)}
-.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.chip{cursor:pointer}.chip:hover{background:var(--soft)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.chip{cursor:pointer;font:inherit;font-size:12px}.chip:hover{background:var(--soft)}
 .ask{display:flex;gap:10px}.ask .field{flex:1}
 .fb{margin-top:6px;display:flex;gap:6px}.fb button{border:1px solid var(--line);background:#fff;border-radius:10px;padding:1px 10px;cursor:pointer}
 /* docs */
@@ -71,89 +71,121 @@ td{padding:10px 6px;border-bottom:1px solid #f1f2f4;font-size:13px}
 .tile b{font-size:22px;font-weight:650}.tile b.ok{color:var(--green-d)}
 .hits{margin-top:10px;display:grid;gap:8px}.hit{border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-size:12px;color:#4b5563}
 .hit b{color:var(--ink)}
+.tabs{display:flex;gap:4px}.tabs button{border:0;background:none;padding:8px 14px;border-radius:10px;cursor:pointer;font-weight:550;color:var(--muted)}
+.tabs button.on{background:var(--blue-bg);color:var(--navy)}
+.view{display:grid;gap:22px}[hidden]{display:none!important}.narrow{max-width:820px;width:100%;margin:0 auto}
+.inline{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.inline .field{flex:1;min-width:180px}
+.link{border:0;background:none;color:var(--navy);cursor:pointer;padding:0 6px;font-size:13px}.link.danger{color:#b42318}
+.secret{margin-top:10px;word-break:break-all;background:var(--amber-bg);border:1px solid #fde68a;border-radius:12px;padding:10px 12px;font-size:13px}
+.list{margin:0;padding-left:18px}.scroll{overflow-x:auto}
+@media(max-width:700px){.top{flex-wrap:wrap;padding:12px 14px}.wrap{padding:0 12px}.card{padding:16px}#health{display:none}}
 </style></head><body>
 
 <div class="top">
- <div class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5m0 14h16M8 15l3-4 3 2 5-6"/></svg></div>
- <h1>Enterprise Knowledge Platform</h1><span class="grow"></span>
+ <div class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg></div>
+ <h1>Ask your company documents</h1>
+ <nav class="tabs" aria-label="Views">
+  <button data-view="ask" class="on">Ask</button><button data-view="documents">Documents</button><button data-view="admin" id="adminTab" hidden>Admin</button>
+ </nav>
+ <span class="grow"></span>
  <span class="pill" id="health"><span class="dot off"></span>connecting</span>
- <input class="field" id="key" type="password" placeholder="API key" size="26" autocomplete="off">
- <button class="btn" id="save">Use key</button>
+ <input class="field" id="key" type="password" placeholder="Access key" aria-label="Access key" size="22" autocomplete="off">
+ <button class="btn" id="save">Sign in</button>
 </div>
 
 <div class="wrap">
 
- <div class="grid2">
-  <div class="card">
-   <div class="head"><div class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5m0 14h16M8 15l3-4 3 2 5-6"/></svg></div>
-    <div class="grow"><h2>System overview</h2><small id="subtitle">Paste an API key to begin</small></div>
-    <button class="btn stop" id="clear" title="Start a new conversation">Clear chat</button></div>
-   <div class="pills" id="pills"></div>
-   <div class="row"><span>Answer rate</span><b id="rateTxt">&ndash;</b></div>
-   <div class="bar"><i id="rateBar" style="width:0"></i></div>
-   <div class="callout"><small>Latest unanswered</small><span class="pill tag" id="unCount">0</span><b id="unText">None yet.</b></div>
-   <div class="kpis" id="kpis"></div>
-   <div class="foot" id="foot">Analytics are shown to admin users.</div>
-  </div>
-  <div class="card">
-   <h3>Quality monitor <span class="live" id="liveTag">Live</span></h3>
-   <div class="meter"><div class="row"><span>Grounded answers</span><b id="mGround">&ndash;</b></div><div class="bar"><i id="bGround"></i></div></div>
-   <div class="meter"><div class="row"><span>Cache hits</span><b id="mCache">&ndash;</b></div><div class="bar"><i id="bCache" style="background:#3b82f6"></i></div></div>
-   <div class="meter"><div class="row"><span>Positive feedback</span><b id="mFb">&ndash;</b></div><div class="bar"><i id="bFb" style="background:var(--orange)"></i></div></div>
-   <button class="btn" id="refresh" style="width:100%">Refresh</button>
-  </div>
- </div>
-
- <div class="grid2">
-  <div class="card">
-   <h3>Ask your documents</h3>
+ <section class="view" id="view-ask">
+  <div class="card narrow">
+   <div class="head"><div class="grow"><h2>Ask a question</h2><small id="subtitle">Enter your access key at the top to begin.</small></div>
+    <button class="btn stop" id="clear">New conversation</button></div>
    <div class="chips" id="chips"></div>
    <div id="chat"></div>
-   <div class="ask"><input class="field" id="q" placeholder="Ask a question, or &ldquo;what is this document about?&rdquo;"><button class="btn solid" id="ask">Ask</button></div>
+   <div class="ask"><input class="field" id="q" aria-label="Your question" placeholder="Ask about your documents"><button class="btn solid" id="ask">Ask</button></div>
    <div class="note" id="askNote" style="margin-top:8px"></div>
   </div>
-  <div class="card">
-   <h3>Documents</h3>
-   <div class="upload"><input type="file" id="file"><input class="field" id="groups" placeholder="groups (comma separated, empty = everyone)">
-    <div style="display:flex;gap:10px;align-items:center"><button class="btn solid" id="upload">Upload</button><span class="note" id="upmsg"></span></div></div>
-   <table><thead><tr><th>Name</th><th>Chunks</th><th>Access</th></tr></thead><tbody id="docs"></tbody></table>
-   <div class="empty" id="docsEmpty" style="display:none;margin-top:10px">No documents visible to this key.</div>
+ </section>
+
+ <section class="view" id="view-documents" hidden>
+  <div class="card narrow">
+   <h3>Add a document</h3>
+   <div class="upload">
+    <input type="file" id="file" aria-label="File" accept=".pdf,.docx,.xlsx,.txt,.md">
+    <div class="inline"><input class="field" id="url" aria-label="Web address" placeholder="or paste a web page address"><button class="btn" id="addUrl">Add web page</button></div>
+    <input class="field" id="groups" aria-label="Who can see it" placeholder="Who can see it: group names separated by commas (empty = everyone)">
+    <div class="inline"><button class="btn solid" id="upload">Upload file</button><span class="note" id="upmsg" role="status"></span></div>
+   </div>
+   <h3 style="margin-top:18px">Your documents</h3>
+   <div class="scroll"><table><thead><tr><th>Name</th><th>Who can see it</th><th>Passages</th><th></th></tr></thead><tbody id="docs"></tbody></table></div>
+   <div class="empty" id="docsEmpty" style="margin-top:10px">No documents yet.</div>
   </div>
- </div>
+ </section>
 
- <div class="grid2e">
-  <div class="card"><h3>Response latency</h3><div id="chLat"></div></div>
-  <div class="card"><h3>Groundedness</h3><div id="chGround"></div></div>
- </div>
-
- <div class="card" id="lbCard" style="display:none">
-  <h3>Find the best retrieval mode</h3>
-  <div class="note" id="lbNote" style="margin:-6px 0 14px"></div>
+ <section class="view" id="view-admin" hidden>
   <div class="grid2">
-   <div><div class="sub">&#x1F4CA; Quality leaderboard</div>
-    <table class="lb"><thead><tr><th>Ranking</th><th>Retrieval mode</th><th>Quality index (nDCG@10)</th></tr></thead><tbody id="lb"></tbody></table></div>
-   <div class="card" style="box-shadow:none;border-radius:18px" id="detail"></div>
+   <div class="card">
+    <h3>Usage</h3>
+    <div class="row"><span>Questions answered</span><b id="rateTxt">&ndash;</b></div>
+    <div class="bar"><i id="rateBar" style="width:0"></i></div>
+    <div class="kpis" id="kpis" style="margin-top:14px"></div>
+    <div class="foot" id="foot"></div>
+   </div>
+   <div class="card">
+    <h3>Answer quality</h3>
+    <div class="meter"><div class="row"><span>Backed by sources</span><b id="mGround">&ndash;</b></div><div class="bar"><i id="bGround"></i></div></div>
+    <div class="meter"><div class="row"><span>Rated helpful</span><b id="mFb">&ndash;</b></div><div class="bar"><i id="bFb" style="background:var(--orange)"></i></div></div>
+    <div class="meter"><div class="row"><span>Reused from cache</span><b id="mCache">&ndash;</b></div><div class="bar"><i id="bCache" style="background:#3b82f6"></i></div></div>
+    <button class="btn" id="refresh" style="width:100%">Refresh</button>
+   </div>
   </div>
-  <h3 style="margin-top:22px">Highlights</h3>
-  <div class="grid2e" style="grid-template-columns:repeat(3,minmax(0,1fr))">
-   <div><div class="sub">Quality &middot; higher is better</div><div id="bQ"></div></div>
-   <div><div class="sub">Recall@10 &middot; higher is better</div><div id="bR"></div></div>
-   <div><div class="sub">Median latency (ms) &middot; lower is better</div><div id="bL"></div></div>
-  </div>
- </div>
 
- <div class="card" id="demoCard" style="display:none">
-  <h3>Company-documents evaluation</h3>
-  <div class="note" id="demoNote" style="margin:-6px 0 14px"></div>
-  <div class="kpis" id="demoTiles"></div>
- </div>
+  <div class="card">
+   <h3>Unanswered questions <span class="pill" id="unCount">0</span></h3>
+   <div class="note" style="margin:-6px 0 8px">Questions the documents could not answer. They show what may be missing.</div>
+   <ul class="list" id="unList"></ul>
+  </div>
+
+  <div class="card">
+   <h3>People</h3>
+   <div class="inline"><input class="field" id="uName" aria-label="Name" placeholder="Name"><input class="field" id="uGroups" aria-label="Groups" placeholder="Groups, separated by commas">
+    <label class="note"><input type="checkbox" id="uAdmin"> admin</label><button class="btn solid" id="addUser">Add person</button></div>
+   <div id="secret" class="secret" hidden></div>
+   <div class="note err" id="userMsg"></div>
+   <div class="scroll"><table><thead><tr><th>Name</th><th>Groups</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
+  </div>
+
+  <div class="grid2e">
+   <div class="card"><h3>Response time</h3><div id="chLat"></div></div>
+   <div class="card"><h3>How well answers match sources</h3><div id="chGround"></div></div>
+  </div>
+
+  <div class="card" id="lbCard" hidden>
+   <h3>Search accuracy tests</h3>
+   <div class="note" id="lbNote" style="margin:-6px 0 14px"></div>
+   <div class="grid2">
+    <div class="scroll"><table class="lb"><thead><tr><th>Rank</th><th>Search method</th><th>Accuracy score</th></tr></thead><tbody id="lb"></tbody></table></div>
+    <div class="card" style="box-shadow:none;border-radius:18px" id="detail"></div>
+   </div>
+   <div class="grid2e" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin-top:22px">
+    <div><div class="sub">Accuracy &middot; higher is better</div><div id="bQ"></div></div>
+    <div><div class="sub">Right result in top 10 &middot; higher is better</div><div id="bR"></div></div>
+    <div><div class="sub">Typical time (ms) &middot; lower is better</div><div id="bL"></div></div>
+   </div>
+  </div>
+
+  <div class="card" id="demoCard" hidden>
+   <h3>Safety and answer tests</h3>
+   <div class="note" id="demoNote" style="margin:-6px 0 14px"></div>
+   <div class="kpis" id="demoTiles"></div>
+  </div>
+ </section>
 </div>
 
 <script>
 const $=id=>document.getElementById(id);
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e};
 const key=()=>localStorage.getItem('kp_key')||'';
-let conv=null,isAdmin=false,benchLoaded=false;
+let conv=null,me=null;
 async function api(path,opt={}){
   const r=await fetch(path,{...opt,headers:{'X-API-Key':key(),...(opt.headers||{})}});
   const d=await r.json().catch(()=>({}));
@@ -161,6 +193,11 @@ async function api(path,opt={}){
   return d}
 const JSONH={'Content-Type':'application/json'};
 const pct=v=>Math.round(v)+'%';
+const say=e=>e.status===401?'Enter a valid access key at the top first.':e.status===429?'Too many questions. Wait a moment.':e.message;
+const list=s=>s.split(',').map(x=>x.trim()).filter(Boolean);
+/* a button that asks once more before doing something that cannot be undone */
+function confirmButton(label,action){const b=el('button','link danger',label);let armed=false;
+  b.onclick=()=>{if(armed){action();return}armed=true;b.textContent='Confirm '+label.toLowerCase();setTimeout(()=>{armed=false;b.textContent=label},4000)};return b}
 
 /* ---------- charts (inline SVG) ---------- */
 function ema(v,a=.3){let s=v[0];return v.map(x=>(s=a*x+(1-a)*s))}
@@ -188,122 +225,150 @@ function barChart(host,items,fmt=v=>String(v)){
     <text transform="translate(${x+w/2},${H-B+14}) rotate(-28)" text-anchor="end">${it.label}</text>`});
   host.innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="100%"><line x1="${L}" x2="${W-R}" y1="${H-B}" y2="${H-B}" stroke="#e5e7eb"/>${g}</svg>`}
 
-/* ---------- state loading ---------- */
-async function health(){try{const h=await api('/api/health');$('health').innerHTML='<span class="dot"></span>'+(h.llm?'online · '+h.model:'online · extractive mode');return h}
+
+/* ---------- views ---------- */
+function show(view){
+  if(view==='admin'&&!(me&&me.is_admin))view='ask';
+  document.querySelectorAll('.view').forEach(v=>v.hidden=v.id!=='view-'+view);
+  document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.view===view));
+  if(view==='admin'){loadStats();loadUsers()}
+  if(view==='documents')loadDocs()}
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>show(b.dataset.view));
+
+async function health(){try{const h=await api('/api/health');$('health').innerHTML='<span class="dot"></span>'+(h.llm?'online':'online, without AI writing')}
   catch{$('health').innerHTML='<span class="dot off"></span>offline'}}
+
+/* ---------- documents ---------- */
 async function loadDocs(){
   try{const d=await api('/api/documents');const b=$('docs');b.replaceChildren();
-    d.forEach(x=>{const r=el('tr');r.append(el('td','',x.title),el('td','',x.chunks),el('td','',x.public?'everyone':x.groups));b.append(r)});
-    $('docsEmpty').style.display=d.length?'none':'block';$('askNote').textContent='';return d}
-  catch(e){$('askNote').textContent=e.status===401?'Paste your API key at the top right, then press "Use key".':e.message;return null}}
+    d.forEach(x=>{const r=el('tr'),act=el('td');
+      if(me&&me.is_admin)act.append(confirmButton('Delete',async()=>{try{await api('/api/documents/'+x.id,{method:'DELETE'});$('upmsg').textContent='Deleted '+x.title+'.';loadDocs()}catch(e){$('upmsg').textContent=say(e)}}));
+      r.append(el('td','',x.title),el('td','',x.public?'everyone':x.groups),el('td','',x.chunks),act);b.append(r)});
+    $('docsEmpty').hidden=!!d.length;$('askNote').textContent='';
+    $('subtitle').textContent=d.length?`Answers come only from the ${d.length} document${d.length>1?'s':''} you can see.`:'No documents yet. Add one under Documents.'}
+  catch(e){$('askNote').textContent=say(e)}}
+async function added(request){
+  $('upmsg').textContent='Reading…';
+  try{const d=await request();
+    $('upmsg').textContent=d.duplicate?d.title+' was already there. It now counts as your newest document.':'Added '+d.title+'.';
+    conv=null;$('chat').replaceChildren(el('div','msg bot','Added '+d.title+'. New conversation started, so "this document" means this one.'));loadDocs()}
+  catch(e){$('upmsg').textContent=say(e)}}
+$('upload').onclick=()=>{const f=$('file').files[0];if(!f){$('upmsg').textContent='Choose a file first.';return}
+  const fd=new FormData();fd.append('file',f);fd.append('groups',$('groups').value);added(()=>api('/api/documents',{method:'POST',body:fd}))};
+$('addUrl').onclick=()=>{const url=$('url').value.trim();if(!url){$('upmsg').textContent='Paste a web address first.';return}
+  added(()=>api('/api/documents/url',{method:'POST',headers:JSONH,body:JSON.stringify({url,groups:list($('groups').value)})}))};
+
+/* ---------- admin ---------- */
 const kpi=(l,v)=>`<div class="kpi"><small>${l}</small><b>${v}</b></div>`;
-async function loadStats(docs){
-  const h=await health();const pills=$('pills');pills.replaceChildren();
-  const chip=(t,c='')=>{const p=el('span','pill '+c,t);pills.append(p)};
-  chip('Hybrid retrieval','green');chip(h&&h.llm?'LLM: '+h.model:'Extractive answers',h&&h.llm?'blue':'amber');
-  if(docs){chip(docs.length+' documents');chip(docs.reduce((a,d)=>a+d.chunks,0)+' chunks indexed')}
-  $('subtitle').textContent=docs?`Ready · hybrid retrieval over ${docs.length} documents`:'Paste an API key to begin';
-  try{const a=await api('/api/analytics');isAdmin=true;
+async function loadStats(){
+  try{const a=await api('/api/analytics');
     const answered=a.queries?100-a.abstained_pct:0;
-    $('rateTxt').textContent=a.queries?pct(answered)+' answered':'no queries yet';$('rateBar').style.width=(a.queries?answered:0)+'%';
-    const un=a.unanswered;$('unCount').textContent=un.length;$('unText').textContent=un.length?un[un.length-1]:'None yet.';
-    $('kpis').innerHTML=kpi('Queries',a.queries)+kpi('Median latency',Math.round(a.latency_ms.p50)+' ms')+kpi('p95 latency',Math.round(a.latency_ms.p95)+' ms')
-      +kpi('Tokens in/out',a.tokens_in+' / '+a.tokens_out)+kpi('Cost (USD)',a.cost_usd)+kpi('Flagged',pct(a.flagged_pct));
+    $('rateTxt').textContent=a.queries?pct(answered):'no questions yet';$('rateBar').style.width=answered+'%';
+    const un=a.unanswered;$('unCount').textContent=un.length;$('unList').replaceChildren(...(un.length?un.slice().reverse():['None yet.']).map(q=>el('li','',q)));
+    $('kpis').innerHTML=kpi('Questions',a.queries)+kpi('Typical time',(a.latency_ms.p50/1000).toFixed(1)+' s')+kpi('Slow (95th percentile)',(a.latency_ms.p95/1000).toFixed(1)+' s')
+      +kpi('AI tokens in/out',a.tokens_in+' / '+a.tokens_out)+kpi('Cost (USD)',a.cost_usd)+kpi('Need checking',pct(a.flagged_pct));
     const up=a.feedback.up||0,dn=a.feedback.down||0;
-    $('foot').textContent=`Feedback: ${up} helpful, ${dn} not helpful · Abstained ${pct(a.abstained_pct)} · Cache hits ${pct(a.cache_hit_pct)}`;
+    $('foot').textContent=`Ratings: ${up} helpful, ${dn} not helpful.`;
     const meter=(t,b,v)=>{$(t).textContent=v===null?'–':pct(v);$(b).style.width=(v||0)+'%'};
     meter('mGround','bGround',a.queries?100-a.flagged_pct:null);meter('mCache','bCache',a.queries?a.cache_hit_pct:null);
     meter('mFb','bFb',up+dn?100*up/(up+dn):null);
     const s=a.series||[],lat=s.filter(r=>!r.cached).map(r=>r.latency_ms),gr=s.filter(r=>!r.abstained).map(r=>r.grounded);
-    lineChart($('chLat'),{series:[{name:'Latency (ms)',color:'#60a5fa',values:lat,o:.55,dots:true},{name:'Smoothed',color:'#e8890c',values:lat.length>1?ema(lat):lat,w:2.5}],
+    lineChart($('chLat'),{series:[{name:'Time (ms)',color:'#60a5fa',values:lat,o:.55,dots:true},{name:'Trend',color:'#e8890c',values:lat.length>1?ema(lat):lat,w:2.5}],
       fmt:v=>Math.round(v),avg:lat.length?lat.reduce((x,y)=>x+y,0)/lat.length:undefined});
-    lineChart($('chGround'),{series:[{name:'Groundedness score',color:'#e8890c',values:gr,w:2.5,dots:true}],yMin:0,yMax:1,fmt:v=>(Math.round(v*100)/100).toFixed(2)})
-  }catch(e){isAdmin=false;if(e.status===403||e.status===401){$('foot').textContent=e.status===403?'Analytics are shown to admin users.':'Paste an API key to see analytics.'}
-    $('chLat').innerHTML=$('chGround').innerHTML='<div class="empty">Charts are shown to admin users.</div>'}}
-async function refreshAll(){const d=await loadDocs();await loadStats(d)}
+    lineChart($('chGround'),{series:[{name:'Match score (0 to 1)',color:'#e8890c',values:gr,w:2.5,dots:true}],yMin:0,yMax:1,fmt:v=>(Math.round(v*100)/100).toFixed(2)})
+  }catch(e){$('foot').textContent=say(e)}}
+function showKey(name,k){const s=$('secret');s.hidden=false;s.textContent=`Access key for ${name}, shown only once: ${k}`}
+async function loadUsers(){
+  try{const users=await api('/api/users');$('users').replaceChildren(...users.map(u=>{const r=el('tr'),act=el('td');
+    const renew=confirmButton('New key',async()=>{try{const d=await api(`/api/users/${u.id}/key`,{method:'POST'});showKey(u.name,d.api_key);
+        if(u.id===me.id){localStorage.setItem('kp_key',d.api_key);$('key').value=d.api_key}}catch(e){$('userMsg').textContent=say(e)}});
+    act.append(renew);
+    if(u.id!==me.id)act.append(confirmButton('Remove',async()=>{try{await api('/api/users/'+u.id,{method:'DELETE'});loadUsers()}catch(e){$('userMsg').textContent=say(e)}}));
+    r.append(el('td','',u.name+(u.is_admin?' (admin)':'')),el('td','',u.groups.join(', ')||'–'),act);return r}))}
+  catch(e){$('userMsg').textContent=say(e)}}
+$('addUser').onclick=async()=>{const name=$('uName').value.trim();if(!name){$('userMsg').textContent='Enter a name first.';return}
+  try{const d=await api('/api/users',{method:'POST',headers:JSONH,body:JSON.stringify({name,groups:list($('uGroups').value),is_admin:$('uAdmin').checked})});
+    $('userMsg').textContent='';showKey(name,d.api_key);$('uName').value=$('uGroups').value='';$('uAdmin').checked=false;loadUsers()}
+  catch(e){$('userMsg').textContent=say(e)}};
 
-/* ---------- leaderboard ---------- */
-const MODE={bm25:{n:'BM25 only',t:['keyword'],d:'Keyword search (SQLite FTS5, BM25 with stemming). The fastest option, but it misses synonyms and paraphrases.'},
- vector:{n:'Vector only (bge-small)',t:['semantic'],d:'Dense embeddings searched in Qdrant. Understands meaning and paraphrase, but is weaker on exact names and numbers.'},
- hybrid:{n:'Hybrid (BM25 + vector, RRF)',t:['hybrid','RRF'],d:'Keyword and vector results fused with Reciprocal Rank Fusion. The most accurate mode on this benchmark.'},
- hybrid_rerank:{n:'Hybrid + cross-encoder rerank',t:['hybrid','rerank'],d:'Hybrid results re-scored by a cross-encoder. Slower, and it scored lower on scientific text here; it is what makes the "I don\'t know" threshold usable on company documents.'}};
-let bench=null,selMode=null;
+/* ---------- accuracy tests ---------- */
+const MODE={bm25:{n:'Keyword search',t:'BM25, SQLite FTS5',d:'Matches the words you type. Fast, but misses synonyms and rephrasing.'},
+ vector:{n:'Meaning search',t:'bge-small vectors, Qdrant',d:'Matches meaning, so rephrased questions work. Weaker on exact names and numbers.'},
+ hybrid:{n:'Combined search',t:'hybrid, Reciprocal Rank Fusion',d:'Uses both keyword and meaning search. The most accurate on this test.'},
+ hybrid_rerank:{n:'Combined + second look',t:'hybrid + cross-encoder rerank',d:'Re-orders the combined results with a second model. Slower, and worse on this scientific test, but better on everyday question-and-answer text.'}};
+let bench=null;
 function showDetail(m){
-  selMode=m;const r=bench.results[m],info=MODE[m];
+  const r=bench.results[m],info=MODE[m];
   [...$('lb').children].forEach(tr=>tr.classList.toggle('sel',tr.dataset.m===m));
-  const box=$('detail');box.replaceChildren();
-  const t=el('div','head');t.append(el('div','ico','◎'));const hh=el('div','grow');hh.append(el('h2','',info.n),el('small','',`nDCG@10 ${r['ndcg@10'].toFixed(3)} · Recall@10 ${r['recall@10'].toFixed(3)} · p50 ${Math.round(r.latency_p50_ms)} ms`));t.append(hh);
-  const tags=el('div','pills');info.t.forEach(x=>tags.append(el('span','pill',x)));
-  box.append(t,tags,el('p','note',info.d));
-  const f=el('div','ask');const inp=el('input','field');inp.placeholder='Try a query in this mode';const go=el('button','btn solid','Try in search');f.append(inp,go);
+  const box=$('detail');box.replaceChildren(el('h3','',info.n),el('p','',info.d),
+    el('p','note',`${info.t}. nDCG@10 ${r['ndcg@10'].toFixed(3)}, Recall@10 ${r['recall@10'].toFixed(3)}, median ${Math.round(r.latency_p50_ms)} ms.`));
+  const f=el('div','ask');const inp=el('input','field');inp.placeholder='Try a search this way';const go=el('button','btn solid','Search');f.append(inp,go);
   const out=el('div','hits');
-  go.onclick=async()=>{if(!inp.value.trim())return;out.replaceChildren(el('div','note','searching…'));
+  go.onclick=async()=>{if(!inp.value.trim())return;out.replaceChildren(el('div','note','Searching…'));
     try{const d=await api('/api/search',{method:'POST',headers:JSONH,body:JSON.stringify({query:inp.value,mode:m,k:4})});out.replaceChildren();
-      if(!d.hits.length)out.append(el('div','note','No visible documents matched.'));
-      d.hits.forEach(h=>{const c=el('div','hit');c.append(el('b','',h.title+(h.page?' p.'+h.page:'')+'  ·  score '+h.score),el('div','',h.text.slice(0,150)+'…'));out.append(c)});
-      out.append(el('div','note',`${d.timings.total_ms} ms`))}catch(e){out.replaceChildren(el('div','err',e.status===401?'Paste your API key first.':e.message))}};
+      if(!d.hits.length)out.append(el('div','note','Nothing found in your documents.'));
+      d.hits.forEach(h=>{const c=el('div','hit');c.append(el('b','',h.title+(h.page?' p.'+h.page:'')),el('div','',h.text.slice(0,150)+'…'));out.append(c)});
+      out.append(el('div','note',`${d.timings.total_ms} ms`))}catch(e){out.replaceChildren(el('div','err',say(e)))}};
   inp.onkeydown=e=>{if(e.key==='Enter')go.onclick()};
   box.append(f,out)}
 async function loadBench(){
   try{const b=await api('/api/benchmarks');bench=b.beir;const demo=b.demo;
-    if(bench){$('lbCard').style.display='block';
-      $('lbNote').textContent=`Measured on BEIR SciFact: ${bench.documents.toLocaleString()} documents, ${bench.queries} labelled queries. CPU only. Higher quality index is better.`;
+    if(bench){$('lbCard').hidden=false;
+      $('lbNote').textContent=`A public test with ${bench.documents.toLocaleString()} scientific abstracts and ${bench.queries} questions (BEIR SciFact), run on a laptop without a graphics card.`;
       const order=Object.keys(bench.results).sort((a,c)=>bench.results[c]['ndcg@10']-bench.results[a]['ndcg@10']);
       const body=$('lb');body.replaceChildren();
       order.forEach((m,i)=>{const r=bench.results[m],tr=el('tr',i?'':'top1');tr.dataset.m=m;
         tr.append(el('td','rank',i+1),el('td','',MODE[m].n),el('td','',r['ndcg@10'].toFixed(3)));tr.onclick=()=>showDetail(m);body.append(tr)});
-      const pick=k=>order.map(m=>({label:MODE[m].n.replace(' (bge-small)','').replace(' (BM25 + vector, RRF)',' (RRF)').replace('Hybrid + cross-encoder rerank','Hybrid + rerank'),value:bench.results[m][k]}));
+      const short={bm25:'Keyword',vector:'Meaning',hybrid:'Combined',hybrid_rerank:'+ second look'};
+      const pick=k=>order.map(m=>({label:short[m],value:bench.results[m][k]}));
       barChart($('bQ'),pick('ndcg@10'),v=>v.toFixed(2));barChart($('bR'),pick('recall@10'),v=>v.toFixed(2));
       barChart($('bL'),pick('latency_p50_ms').sort((a,c)=>a.value-c.value),v=>Math.round(v));
       showDetail(order[0])}
-    if(demo){const a=demo.answers,h=demo.hallucination_check;$('demoCard').style.display='block';
-      $('demoNote').textContent=`8 fictional documents (3 restricted), 5 users, ${a.answerable} answerable, ${a.unanswerable} unanswerable and ${a.restricted_questions} restricted questions. Small corpus written for testing, so treat it as a regression test (see README).`;
+    if(demo){const a=demo.answers,h=demo.hallucination_check;$('demoCard').hidden=false;
+      $('demoNote').textContent=`A small made-up company: 8 documents (3 restricted) and 5 people. Small enough to be a regression check, not proof of accuracy.`;
       const tile=(l,v,ok)=>`<div class="tile"><small>${l}</small><b class="${ok?'ok':''}">${v}</b></div>`;
       $('demoTiles').innerHTML=tile('Permission leaks',a.PERMISSION_LEAKS+' / '+a.restricted_questions,a.PERMISSION_LEAKS===0)
-        +tile('Restricted questions refused',a.restricted_abstained+' / '+a.restricted_questions,true)
         +tile('Unanswerable refused',a.correctly_abstained+' / '+a.unanswerable,true)
         +tile('Answered correctly',a.correct+' / '+a.answerable,true)
         +tile('Invented sentences caught',h.invented_sentence_caught.replace('/',' / '),true)
         +tile('Changed numbers caught',h.changed_number_caught.replace('/',' / '),true)
-        +tile('Right document at rank 1',pct(100*demo.retrieval['hit@1']),true)}
+        +tile('Right document ranked first',pct(100*demo.retrieval['hit@1']),true)}
   }catch{}}
 
-/* ---------- chat ---------- */
-const SUGGEST=['What is this document about?','What documents do I have?','How many days of annual leave do employees get?','What is the total budget for 2027?'];
-SUGGEST.forEach(s=>{const c=el('span','pill chip',s);c.onclick=()=>{$('q').value=s;ask()};$('chips').append(c)});
+/* ---------- ask ---------- */
+const SUGGEST=['What is this document about?','What documents do I have?','How many days of annual leave do employees get?'];
+SUGGEST.forEach(s=>{const c=el('button','pill chip',s);c.onclick=()=>{$('q').value=s;ask()};$('chips').append(c)});
 async function ask(){
   const q=$('q').value.trim();if(!q)return;$('q').value='';
-  const chat=$('chat');chat.append(el('div','msg user',q));const bot=el('div','msg bot','Thinking…');chat.append(bot);chat.scrollTop=chat.scrollHeight;
+  const chat=$('chat');chat.append(el('div','msg user',q));const bot=el('div','msg bot','Looking…');chat.append(bot);chat.scrollTop=chat.scrollHeight;
   try{const d=await api('/api/chat',{method:'POST',headers:JSONH,body:JSON.stringify({question:q,conversation_id:conv})});
     conv=d.conversation_id;bot.textContent=d.answer;
     const meta=el('div','meta');
-    if(d.intent==='overview')meta.append(el('span','pill blue','Overview'));
-    if(!d.abstained)meta.append(el('span','pill '+(d.flagged?'amber':'green'),d.flagged?'Verify sources':'Grounded '+Math.round(d.grounded*100)+'%'));
-    else meta.append(el('span','pill','No answer in your documents'));
-    if(d.timings&&d.timings.cached)meta.append(el('span','pill','cached'));
+    if(d.intent==='overview')meta.append(el('span','pill blue','Summary'));
+    if(!d.abstained)meta.append(el('span','pill '+(d.flagged?'amber':'green'),d.flagged?'Check the sources':Math.round(d.grounded*100)+'% backed by sources'));
+    else meta.append(el('span','pill','Not found in your documents'));
     meta.append(el('span','pill',(d.timings.total_ms/1000).toFixed(1)+' s'));
-    (d.also_searched||[]).forEach(s=>meta.append(el('span','pill','also searched: '+s)));
     bot.append(meta);
-    if(d.flagged)bot.append(el('div','err','Some statements may not be fully supported by the sources. Please verify.'));
+    if(d.flagged)bot.append(el('div','err','Part of this answer may not be in the sources. Please check them.'));
     const seen=new Set();
-    d.citations.forEach(c=>{if(seen.has(c.title+c.section))return;seen.add(c.title+c.section);
+    d.citations.forEach(c=>{if(seen.has(c.n))return;seen.add(c.n);
       const k=el('div','cite');k.append(el('b','','['+c.n+'] '+c.title+(c.page?' · p.'+c.page:'')+(c.section?' · '+c.section:'')),el('div','',c.snippet.slice(0,170)+(c.snippet.length>170?'…':'')));bot.append(k)});
-    const fb=el('div','fb');[['Helpful',1],['Not helpful',-1]].forEach(([t,v])=>{const b=el('button','',t);
-      b.onclick=()=>api('/api/feedback',{method:'POST',headers:JSONH,body:JSON.stringify({query_id:d.query_id,rating:v})}).then(()=>{b.textContent='✓ '+t;loadStats(null).catch(()=>{})});fb.append(b)});
-    bot.append(fb);loadStats(null).catch(()=>{})
-  }catch(e){bot.textContent=e.status===401?'Paste your API key at the top right first.':e.status===429?'Too many questions, slow down for a moment.':e.message}
+    const fb=el('div','fb'),buttons=[['Helpful',1],['Not helpful',-1]].map(([t,v])=>{const b=el('button','',t);
+      b.onclick=()=>api('/api/feedback',{method:'POST',headers:JSONH,body:JSON.stringify({query_id:d.query_id,rating:v})}).then(()=>{buttons.forEach(x=>x.textContent=x.textContent.replace('✓ ',''));b.textContent='✓ '+t});return b});
+    fb.append(...buttons);bot.append(fb)
+  }catch(e){bot.textContent=say(e)}
   chat.scrollTop=chat.scrollHeight}
 
-/* ---------- wiring ---------- */
+/* ---------- sign in ---------- */
+async function signIn(){
+  me=null;try{me=await api('/api/me')}catch(e){$('askNote').textContent=say(e)}
+  $('adminTab').hidden=!(me&&me.is_admin);
+  show('ask');if(me)loadDocs();else{$('docs').replaceChildren();$('docsEmpty').hidden=false}}
 $('key').value=key();
-$('save').onclick=()=>{localStorage.setItem('kp_key',$('key').value.trim());conv=null;$('chat').replaceChildren();refreshAll()};
+$('save').onclick=()=>{localStorage.setItem('kp_key',$('key').value.trim());conv=null;$('chat').replaceChildren();$('secret').hidden=true;$('askNote').textContent='';signIn()};
 $('ask').onclick=ask;$('q').onkeydown=e=>{if(e.key==='Enter')ask()};
-$('refresh').onclick=refreshAll;
 $('clear').onclick=()=>{conv=null;$('chat').replaceChildren()};
-$('upload').onclick=async()=>{const f=$('file').files[0];if(!f)return;const fd=new FormData();fd.append('file',f);fd.append('groups',$('groups').value);
-  $('upmsg').textContent='uploading…';try{const d=await api('/api/documents',{method:'POST',body:fd});$('upmsg').textContent=d.chunks+' chunks indexed';conv=null;
-    $('chat').replaceChildren(el('div','msg bot','Uploaded '+d.title+'. New conversation started, so "this document" means this file.'));refreshAll()}
-  catch(e){$('upmsg').textContent=e.status===401?'Paste your API key first.':e.message}};
-loadBench();health();if(key())refreshAll();else{lineChart($('chLat'),{series:[]});lineChart($('chGround'),{series:[]})}
+$('refresh').onclick=()=>{loadStats();loadUsers()};
+loadBench();health();if(key())signIn();
 setInterval(health,20000);
 </script></body></html>

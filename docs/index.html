@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Enterprise AI Knowledge Platform (RAG)</title>
+<title>Ask your company documents</title>
 <meta name="description" content="Permission-aware question answering over company documents, with citations and measured results.">
 <style>
 :root{--bg:#f5f6f8;--card:#fff;--ink:#101828;--muted:#5b6475;--line:#e4e7ec;--accent:#1f4f9c;--ok:#0e8a62}
@@ -29,47 +29,53 @@ th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
 tr.best td{color:var(--ok);font-weight:600}
 ol,ul{padding-left:20px;margin:0}
 li{margin-bottom:6px}
+.proof{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-top:20px}
+.proof div{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+.proof b{display:block;font-size:1.7rem;color:var(--ok);line-height:1.2}.proof small{display:block;color:var(--muted);margin-top:6px}
 footer{margin-top:28px;color:var(--muted);font-size:.92rem}
 </style>
 </head>
 <body>
 <main>
-<h1>Enterprise AI Knowledge Platform</h1>
-<p class="lead">Ask questions about company documents and get answers with sources. Each user only sees what they are allowed to see, and the system refuses when it cannot find the answer.</p>
+<h1>Ask your company documents</h1>
+<p class="lead">Type a question and get an answer that shows where it came from. People only get answers from documents they are allowed to see, and it says so when it cannot find one.</p>
 <div class="buttons">
   <a class="button primary" href="https://github.com/Mustafakamal423/rag-platform">View the code</a>
-  <a class="button" href="https://github.com/Mustafakamal423/rag-platform/actions/workflows/ci.yml">CI runs</a>
   <a class="button" href="https://github.com/Mustafakamal423/rag-platform/blob/main/docs/ARCHITECTURE.md">Architecture</a>
   <a class="button" href="https://github.com/Mustafakamal423/rag-platform/blob/main/docs/TRADEOFFS.md">Design trade-offs</a>
+  <a class="button" href="https://github.com/Mustafakamal423/rag-platform/actions/workflows/ci.yml">Automated tests</a>
 </div>
 <p class="note">This page describes the project. It is not a running demo; the README explains how to run it.</p>
 
-<section>
-  <h2>In the app</h2>
-  <figure>
-    <img src="img/cited-answer.jpg" width="1250" height="878" alt="Dashboard showing an answer about lost laptops and password length with two cited source passages">
-    <figcaption>Answers cite the passages they came from. Sample documents from a fictional company.</figcaption>
-  </figure>
-  <figure>
-    <img src="img/access-control.jpg" width="1250" height="878" alt="A user without finance access asks for the 2027 budget and is told it is not in their documents">
-    <figcaption>A user without finance access asks for the budget. The finance file is never searched or listed for them.</figcaption>
-  </figure>
-</section>
+<figure style="margin-top:20px">
+  <img src="img/cited-answer.jpg" width="905" height="505" alt="A question about lost laptops and passwords, answered with two quoted source passages">
+  <figcaption>Every answer lists the passages it came from. The documents belong to a made-up company.</figcaption>
+</figure>
+
+<div class="proof">
+  <div><b>0 leaks</b>No restricted document reached a user without access.<small>6 restricted test questions, small made-up company</small></div>
+  <div><b>88%</b>The right paragraph was ranked first.<small>200 questions from SQuAD, a public test set</small></div>
+  <div><b>31 of 40</b>Questions with no answer in the text were refused.<small>40 unanswerable SQuAD questions</small></div>
+</div>
 
 <section>
-  <h2>How a question is answered</h2>
+  <h2>How it works</h2>
   <ol>
-    <li>Keyword search (SQLite FTS5) and vector search (Qdrant) run side by side, both filtered by the user's tenant and groups.</li>
-    <li>The two result lists are merged with Reciprocal Rank Fusion, then reranked by a cross-encoder.</li>
-    <li>If nothing is relevant enough, the answer is "I could not find this", with no model call to write one.</li>
-    <li>Otherwise Gemini answers from the retrieved passages only, with numbered citations.</li>
-    <li>A check compares the answer with its sources, including every number.</li>
+    <li><strong>Search only what you may see.</strong> It searches by exact words and by meaning, both limited to your documents. <span class="note">SQLite FTS5, Qdrant</span></li>
+    <li><strong>Put the best passages first.</strong> The two lists are combined and checked a second time. <span class="note">Reciprocal Rank Fusion, cross-encoder rerank</span></li>
+    <li><strong>Stop if nothing is relevant.</strong> It says it could not find the answer.</li>
+    <li><strong>Write the answer from those passages,</strong> with numbered sources. <span class="note">Gemini</span></li>
+    <li><strong>Check it.</strong> Each sentence and number is compared with the sources.</li>
   </ol>
-  <p class="note">Built with Python, FastAPI, SQLite, Qdrant, ONNX embedding and reranking models, Docker and GitHub Actions.</p>
+  <figure style="margin:18px 0 0">
+    <img src="img/access-control.jpg" width="905" height="380" alt="A user without finance access asks for the 2027 budget and is told it is not in their documents">
+    <figcaption>Someone without finance access asks for the budget. The finance file is never searched for them.</figcaption>
+  </figure>
+  <p class="note">Built with Python, FastAPI, SQLite, Qdrant, Docker and GitHub Actions.</p>
 </section>
 
 <section>
-  <h2>Measured results</h2>
+  <h2>Results</h2>
   <p>SQuAD 2.0, 10 articles (370 paragraphs). Finding the right paragraph, 200 questions:</p>
   <div class="scroll"><table>
     <tr><th>Retrieval mode</th><th>Ranked first</th><th>In top 6</th><th>MRR@10</th></tr>
@@ -89,7 +95,7 @@ footer{margin-top:28px;color:var(--muted);font-size:.92rem}
 </section>
 
 <section>
-  <h2>What does not work well yet</h2>
+  <h2>Limits</h2>
   <ul>
     <li>Questions that look answerable but are not still got an answer 9 times in 40. The relevance score cannot detect them.</li>
     <li>Reranking helped on SQuAD but made results worse on scientific text.</li>

@@ -39,7 +39,7 @@ flowchart TD
 flowchart LR
     UP[Upload or URL] --> V1[Validate<br/>size, extension, SSRF guard<br/>re-checked on every redirect]
     V1 --> P[Parse<br/>pdf, docx, xlsx, txt, md]
-    P --> CH[Structure-aware chunks<br/>180 words, 30 overlap<br/>never across a section or page]
+    P --> CH[Structure-aware chunks<br/>up to 180 words, 30 overlap<br/>short paragraphs merged,<br/>never across a section or page]
     CH --> E[Embed<br/>title and section prepended]
     E --> SQL[(SQLite<br/>documents, chunks,<br/>doc_groups, FTS5)]
     E --> Q[(Qdrant<br/>vector + payload:<br/>tenant, public, groups)]

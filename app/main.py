@@ -9,6 +9,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from . import config
+from .index import StorageError
 from .models import UserCtx
 from .retrieval import MODES
 from .service import Services
@@ -100,15 +101,41 @@ def create_app(services: Services | None = None, chats_per_minute=30) -> FastAPI
         user_id, key = svc().store.create_user(ctx.tenant_id, body.name, body.groups, body.is_admin)
         return {"user_id": user_id, "api_key": key, "note": "store this key now; it is not shown again"}
 
+    @app.get("/api/users")
+    def list_users(ctx: UserCtx = Depends(admin_user)):
+        return svc().store.list_users(ctx.tenant_id)
+
+    @app.delete("/api/users/{user_id}")
+    def remove_user(user_id: int, ctx: UserCtx = Depends(admin_user)):
+        if user_id == ctx.user_id:
+            raise HTTPException(400, "you cannot remove yourself")
+        if not svc().store.remove_user(ctx.tenant_id, user_id):
+            raise HTTPException(404, "user not found")
+        return {"removed": user_id}
+
+    @app.post("/api/users/{user_id}/key")
+    def new_key(user_id: int, ctx: UserCtx = Depends(admin_user)):
+        key = svc().store.new_key(ctx.tenant_id, user_id)
+        if not key:
+            raise HTTPException(404, "user not found")
+        return {"user_id": user_id, "api_key": key, "note": "the old key no longer works; store this one now"}
+
+    @app.get("/api/me")
+    def me(ctx: UserCtx = Depends(current_user)):
+        return {"id": ctx.user_id, "name": ctx.name, "groups": list(ctx.groups), "is_admin": ctx.is_admin}
+
     @app.post("/api/documents")
-    async def upload(file: UploadFile = File(...), groups: str = Form(""), ctx: UserCtx = Depends(current_user)):
-        data = await file.read(config.MAX_UPLOAD_BYTES + 1)
+    def upload(file: UploadFile = File(...), groups: str = Form(""), ctx: UserCtx = Depends(current_user)):
+        # a plain def runs in a worker thread, so parsing and embedding do not block other requests
+        data = file.file.read(config.MAX_UPLOAD_BYTES + 1)
         try:
             return svc().ingest_file(ctx, file.filename or "upload", data, groups.split(","))
         except PermissionError as error:
             raise HTTPException(403, str(error))
         except ValueError as error:
             raise HTTPException(400, str(error))
+        except StorageError as error:
+            raise HTTPException(503, str(error))
         except Exception:
             raise HTTPException(422, "could not read this file")
 
@@ -120,6 +147,8 @@ def create_app(services: Services | None = None, chats_per_minute=30) -> FastAPI
             raise HTTPException(403, str(error))
         except ValueError as error:
             raise HTTPException(400, str(error))
+        except StorageError as error:
+            raise HTTPException(503, str(error))
         except Exception:
             raise HTTPException(502, "could not fetch that page")
 
@@ -179,6 +208,8 @@ def create_app(services: Services | None = None, chats_per_minute=30) -> FastAPI
             row = db.execute("SELECT id FROM queries WHERE id=? AND user_id=?", (body.query_id, ctx.user_id)).fetchone()
             if not row:
                 raise HTTPException(404, "query not found")
+            # one rating per person per answer: a new one replaces the old one
+            db.execute("DELETE FROM feedback WHERE query_id=? AND user_id=?", (body.query_id, ctx.user_id))
             db.execute("INSERT INTO feedback(query_id, user_id, rating, comment) VALUES(?,?,?,?)",
                        (body.query_id, ctx.user_id, body.rating, body.comment))
         return {"ok": True}
@@ -189,7 +220,7 @@ def create_app(services: Services | None = None, chats_per_minute=30) -> FastAPI
             rows = db.execute("SELECT * FROM queries WHERE tenant_id=? AND id > 0 ORDER BY id", (ctx.tenant_id,)).fetchall()
             ratings = db.execute(
                 "SELECT f.rating, COUNT(*) n FROM feedback f JOIN queries q ON q.id=f.query_id "
-                "WHERE q.tenant_id=? GROUP BY f.rating", (ctx.tenant_id,)).fetchall()
+                "WHERE q.tenant_id=? AND f.id IN (SELECT MAX(id) FROM feedback GROUP BY query_id, user_id) GROUP BY f.rating", (ctx.tenant_id,)).fetchall()
         total = len(rows)
         fresh = [r["latency_ms"] for r in rows if not r["cached"]]
         return {

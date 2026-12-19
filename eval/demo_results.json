@@ -27,8 +27,8 @@
     "restricted_questions": 6,
     "restricted_abstained": 6,
     "PERMISSION_LEAKS": 0,
-    "latency_ms_p50": 639.9,
-    "latency_ms_p95": 836.3
+    "latency_ms_p50": 189.9,
+    "latency_ms_p95": 227.7
   },
   "hallucination_check": {
     "faithful_answers_wrongly_flagged": "1/21",

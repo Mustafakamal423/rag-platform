@@ -1,4 +1,6 @@
 """Wiring: builds the store, models and engine, and owns the ingestion workflow."""
+import threading
+
 from . import config, ingest
 from .embed import Embedder, Reranker
 from .index import Store
@@ -8,6 +10,7 @@ from .retrieval import Retriever
 
 class Services:
     def __init__(self, store=None, embedder=None, reranker=None):
+        self._ingesting = threading.Lock()
         self.store = store or Store()
         self.embedder = embedder or Embedder()
         self.reranker = reranker or Reranker()
@@ -28,8 +31,14 @@ class Services:
         chunks = ingest.chunk_blocks(blocks)
         if not chunks:
             raise ValueError("no readable text found in the document")
-        vectors = self.embedder.embed_documents([c.indexed_text(title) for c in chunks])
-        doc_id = self.store.add_document(ctx.tenant_id, title, source, kind, groups, chunks, vectors)
+        with self._ingesting:   # two identical uploads at once must not both pass the duplicate check
+            existing = self.store.find_duplicate(ctx.tenant_id, title, groups, chunks)
+            if existing:
+                self.store.touch_document(ctx.tenant_id, existing)
+                return {"doc_id": existing, "title": title, "chunks": len(chunks), "groups": groups,
+                        "duplicate": True}
+            vectors = self.embedder.embed_documents([c.indexed_text(title) for c in chunks])
+            doc_id = self.store.add_document(ctx.tenant_id, title, source, kind, groups, chunks, vectors)
         return {"doc_id": doc_id, "title": title, "chunks": len(chunks), "groups": groups}
 
     def ingest_file(self, ctx, filename, data, groups):

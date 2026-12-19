@@ -2,7 +2,8 @@
 
   python -m app.cli init --tenant acme --admin alice
   python -m app.cli add-user --tenant acme --name bob --groups finance,hr
-  python -m app.cli ingest --tenant acme --admin-name alice --dir ./docs --groups ""
+  python -m app.cli ingest --tenant acme --dir ./docs --groups ""
+  python -m app.cli list-users --tenant acme          (also: remove-user --id 3, new-key --id 3)
 """
 import argparse
 import sys
@@ -27,6 +28,11 @@ def main(argv=None):
     ing.add_argument("--tenant", required=True)
     ing.add_argument("--dir", required=True)
     ing.add_argument("--groups", default="")
+    for name in ("list-users", "remove-user", "new-key"):
+        command = sub.add_parser(name)
+        command.add_argument("--tenant", required=True)
+        if name != "list-users":
+            command.add_argument("--id", type=int, required=True)
     args = parser.parse_args(argv)
 
     services = Services()
@@ -37,6 +43,15 @@ def main(argv=None):
     elif args.cmd == "add-user":
         _, key = services.store.create_user(tenant_id, args.name, args.groups.split(","), args.admin)
         print(f"API key for {args.name} (shown once):\n{key}")
+    elif args.cmd == "list-users":
+        for user in services.store.list_users(tenant_id):
+            print(f"{user['id']:>4}  {user['name']:<20} {','.join(user['groups']) or '-'}"
+                  f"{'  (admin)' if user['is_admin'] else ''}")
+    elif args.cmd == "remove-user":
+        print("removed" if services.store.remove_user(tenant_id, args.id) else "no such user")
+    elif args.cmd == "new-key":
+        key = services.store.new_key(tenant_id, args.id)
+        print(f"new API key (shown once):\n{key}" if key else "no such user")
     else:
         admin = UserCtx(0, tenant_id, (), True, "cli")
         for path in sorted(Path(args.dir).iterdir()):

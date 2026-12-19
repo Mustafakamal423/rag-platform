@@ -16,7 +16,7 @@ that are not flattering.
 ## What it does
 
 ```
-upload (pdf/docx/xlsx/txt/md/url) -> structure-aware chunks (180 words, 30 overlap, never across a section)
+upload (pdf/docx/xlsx/txt/md/url) -> chunks up to 180 words (30 overlap; short paragraphs merged, never across a section)
    -> SQLite FTS5 (BM25)  +  Qdrant (bge-small vectors)       <- tenant + group filter applied in BOTH
    -> Reciprocal Rank Fusion -> cross-encoder rerank -> abstain if weak -> Gemini (or extractive) answer with [n] citations
    -> groundedness check (sentence similarity + every number must appear in the sources + citation validity)
@@ -37,8 +37,9 @@ upload (pdf/docx/xlsx/txt/md/url) -> structure-aware chunks (180 words, 30 overl
   reach restricted documents or force an answer. Normal questions are unaffected (no extra model call).
   "This document" means the newest upload the user can see, whatever was discussed before.
 - **Other**: per-user conversation memory with follow-up rewriting, answer cache scoped by tenant + groups,
-  SSRF-guarded URL ingest (re-validated on each redirect), upload limits, rate limiting (30 chats/min),
-  feedback, analytics (latency, tokens, abstain rate), a dashboard UI at `/` (chat, documents, live latency and groundedness charts, the retrieval leaderboard, and the evaluation results).
+  SSRF-guarded URL ingest (only public addresses, checked on the address actually connected to), upload limits, rate limiting (30 chats/min),
+  feedback, analytics (latency, tokens, abstain rate), a web UI at `/` with three views: Ask; Documents (upload, add a web page, delete); Admin (usage, answer quality,
+  unanswered questions, people, test results). Uploading the same file twice keeps one copy.
 - **LLM**: Gemini over REST when `GEMINI_API_KEY` is set. Without a key it falls back to extractive answers
   (best-matching source sentences, verbatim), so the whole pipeline is testable offline.
 
@@ -181,13 +182,15 @@ analysis (`bandit`) and a Docker build with a health and authentication check.
 | `GET /api/documents`, `DELETE /api/documents/{id}` | list / delete |
 | `POST /api/search` `{query, mode}` | retrieval only; modes `bm25`, `vector`, `hybrid`, `hybrid_rerank` |
 | `POST /api/chat` `{question}` | cited answer, groundedness score, abstain flag |
-| `POST /api/users` (admin) | create a user with groups |
+| `GET`, `POST /api/users`, `DELETE /api/users/{id}` (admin) | list, create, remove users |
+| `POST /api/users/{id}/key` (admin) | replace a user's key |
+| `GET /api/me` | who this key belongs to |
 | `POST /api/feedback`, `GET /api/analytics` | feedback and usage stats |
 
 ### Tests
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest -q    # 62 tests, offline (test doubles for embedder and reranker)
+.\.venv\Scripts\python.exe -m pytest -q    # 73 tests, offline (test doubles for embedder and reranker)
 ```
 
 They cover cross-tenant and cross-group isolation, API-key handling, ingest limits and the SSRF guard, RRF,

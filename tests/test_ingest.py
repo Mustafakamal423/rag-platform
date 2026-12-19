@@ -86,3 +86,37 @@ def test_ssrf_guard_blocks_internal_and_non_http_urls(url):
 def test_unsupported_file_type_is_rejected():
     with pytest.raises(ValueError):
         ingest.parse("malware.exe", b"MZ")
+
+
+def test_short_paragraphs_in_one_section_share_a_chunk():
+    blocks = [Block("Returns are free.", section="Refunds"), Block("Send the item within 30 days", section="Refunds"),
+              Block("Money arrives in a week.", section="Refunds"), Block("We ship on Mondays.", section="Shipping")]
+    chunks = ingest.chunk_blocks(blocks)
+    assert [c.section for c in chunks] == ["Refunds", "Shipping"]
+    assert chunks[0].text == "Returns are free.\nSend the item within 30 days\nMoney arrives in a week."
+
+
+@pytest.mark.parametrize("address", ["100.64.0.1", "::ffff:127.0.0.1", "192.0.2.1", "0.0.0.0", "224.0.0.1"])
+def test_ssrf_guard_allows_only_public_addresses(address, monkeypatch):
+    monkeypatch.setattr(ingest.socket, "getaddrinfo", lambda *a, **k: [(2, 1, 6, "", (address, 80))])
+    with pytest.raises(ValueError):
+        ingest.fetch_url("http://sneaky.example/")
+
+
+def test_the_checked_address_is_the_one_connected_to(monkeypatch):
+    """A DNS server that changes its answer must not get a second lookup."""
+    lookups, connected = [], []
+
+    def resolve(host, port, *a, **k):
+        lookups.append(host)
+        return [(2, 1, 6, "", ("93.184.216.34" if len(lookups) == 1 else "127.0.0.1", port))]
+
+    def refuse(target, *a, **k):
+        connected.append(target[0])
+        raise OSError("stop here")
+
+    monkeypatch.setattr(ingest.socket, "getaddrinfo", resolve)
+    monkeypatch.setattr(ingest.socket, "create_connection", refuse)
+    with pytest.raises(OSError):
+        ingest.fetch_url("http://rebind.example/")
+    assert connected == ["93.184.216.34"] and len(lookups) == 1

@@ -64,3 +64,62 @@ def test_rate_limit(world):
 def test_search_endpoint_rejects_unknown_mode(world):
     client, h = client_for(world)
     assert client.post("/api/search", json={"query": "leave", "mode": "magic"}, headers=h["bob"]).status_code == 400
+
+
+def test_same_file_twice_is_stored_once_and_becomes_newest(world):
+    services, users = world
+    client, h = client_for(world)
+    upload = lambda name, text, **kw: client.post("/api/documents", files={"file": (name, text)}, headers=h["root"],
+                                                  data=kw).json()
+    first = upload("a.txt", b"The office opens at nine.")
+    upload("b.txt", b"Parking is free on Friday.")
+    with services.store.db.connect() as db:   # timestamps are per second; make the order unambiguous
+        db.execute("UPDATE documents SET created=datetime('now', '-1 hour')")
+    again = upload("a.txt", b"The office opens at nine.")
+    docs = client.get("/api/documents", headers=h["root"]).json()
+    assert again["duplicate"] and again["doc_id"] == first["doc_id"]
+    assert [d["title"] for d in docs].count("a.txt") == 1 and docs[0]["title"] == "a.txt"
+    assert not upload("a.txt", b"The office opens at nine.", groups="finance").get("duplicate")
+
+
+def test_a_failed_vector_write_saves_nothing(world, monkeypatch):
+    services, users = world
+    client, h = client_for(world)
+    before = len(client.get("/api/documents", headers=h["root"]).json())
+
+    def down(*a, **k):
+        raise ConnectionError("qdrant is down")
+
+    monkeypatch.setattr(services.store.qdrant, "upsert", down)
+    response = client.post("/api/documents", files={"file": ("new.txt", b"Fresh text here.")}, headers=h["root"])
+    assert response.status_code == 503
+    assert len(client.get("/api/documents", headers=h["root"]).json()) == before
+
+
+def test_users_can_be_listed_rekeyed_and_removed(world):
+    services, users = world
+    client, h = client_for(world)
+    alice_id = users["alice"][0].user_id
+    assert client.get("/api/users", headers=h["alice"]).status_code == 403
+    names = [u["name"] for u in client.get("/api/users", headers=h["root"]).json()]
+    assert names == ["root", "alice", "bob"]          # never another tenant's users
+
+    new = client.post(f"/api/users/{alice_id}/key", headers=h["root"]).json()["api_key"]
+    assert client.get("/api/me", headers=h["alice"]).status_code == 401
+    assert client.get("/api/me", headers={"x-api-key": new}).json()["name"] == "alice"
+
+    assert client.delete(f"/api/users/{alice_id}", headers=h["root"]).status_code == 200
+    assert client.get("/api/me", headers={"x-api-key": new}).status_code == 401
+    assert client.delete(f"/api/users/{users['root'][0].user_id}", headers=h["root"]).status_code == 400
+    assert client.delete(f"/api/users/{users['mallory'][0].user_id}", headers=h["root"]).status_code == 404
+    created = client.post("/api/users", json={"name": "carol"}, headers=h["root"]).json()
+    assert created["user_id"] != alice_id
+
+
+def test_one_rating_per_person_per_answer(world):
+    services, users = world
+    client, h = client_for(world)
+    query = client.post("/api/chat", json={"question": "How many days of annual leave?"}, headers=h["bob"]).json()
+    for rating in (1, 1, 1, -1):
+        client.post("/api/feedback", json={"query_id": query["query_id"], "rating": rating}, headers=h["bob"])
+    assert client.get("/api/analytics", headers=h["root"]).json()["feedback"] == {"down": 1}

@@ -73,7 +73,8 @@ tenant that could be a colleague's upload; a document picker in the UI would be 
 
 ## Chunking
 
-About 180 words with 30 overlap, never across a section or page, with the title and section prepended. This keeps
+Up to 180 words with 30 overlap, never across a section or page, with the title and section prepended. Short
+paragraphs and list items in the same section are merged first, so they keep each other's context. This keeps
 citations precise. Tables and figures are flattened to text, and scanned PDFs without a text layer are not read.
 
 ## Hardware

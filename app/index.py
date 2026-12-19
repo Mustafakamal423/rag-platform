@@ -3,9 +3,11 @@
 Permissions are enforced HERE, inside both index queries, not by filtering results afterwards. Results are also
 re-checked against the database before they leave this module, so a bug in one index cannot leak a document.
 """
+import contextlib
 import hashlib
 import re
 import secrets
+import threading
 
 import numpy as np
 from qdrant_client import QdrantClient, models
@@ -28,11 +30,17 @@ def fts_query(text):
     return " OR ".join(f'"{t}"' for t in tokens[:40])
 
 
+class StorageError(Exception):
+    """The vector index could not be written."""
+
+
 class Store:
     COLLECTION = "chunks"
 
     def __init__(self, db_path=None, qdrant_path=None, qdrant=None):
         self.db = Database(db_path or config.DATA / "platform.db")
+        # Embedded Qdrant is not documented as thread safe and uploads now run beside searches.
+        self._vectors = threading.RLock() if qdrant is not None or not config.QDRANT_URL else contextlib.nullcontext()
         if qdrant is not None:
             self.qdrant = qdrant
         elif config.QDRANT_URL:
@@ -44,6 +52,9 @@ class Store:
             self.qdrant.create_collection(
                 self.COLLECTION,
                 vectors_config=models.VectorParams(size=config.EMBED_DIM, distance=models.Distance.COSINE))
+        with self.db.connect() as db:   # column added later; older databases need it
+            if "removed" not in {r["name"] for r in db.execute("PRAGMA table_info(users)")}:
+                db.execute("ALTER TABLE users ADD COLUMN removed INTEGER NOT NULL DEFAULT 0")
 
     # ---------- tenants and users ----------
 
@@ -65,11 +76,32 @@ class Store:
 
     def user_for_key(self, key):
         with self.db.connect() as db:
-            row = db.execute("SELECT * FROM users WHERE key_hash=?", (hash_key(key),)).fetchone()
+            row = db.execute("SELECT * FROM users WHERE key_hash=? AND removed=0", (hash_key(key),)).fetchone()
         if not row:
             return None
         groups = tuple(g for g in row["groups"].split(",") if g)
         return UserCtx(row["id"], row["tenant_id"], groups, bool(row["is_admin"]), row["name"])
+
+    def list_users(self, tenant_id):
+        with self.db.connect() as db:
+            rows = db.execute("SELECT id, name, groups, is_admin FROM users WHERE tenant_id=? AND removed=0 "
+                              "ORDER BY id", (tenant_id,)).fetchall()
+        return [{"id": r["id"], "name": r["name"], "groups": [g for g in r["groups"].split(",") if g],
+                 "is_admin": bool(r["is_admin"])} for r in rows]
+
+    def remove_user(self, tenant_id, user_id):
+        """The row is kept and marked, so its id is never handed to a new user who would inherit its history."""
+        with self.db.connect() as db:
+            return db.execute("UPDATE users SET removed=1, key_hash=? WHERE id=? AND tenant_id=? AND removed=0",
+                              ("removed:" + secrets.token_hex(16), user_id, tenant_id)).rowcount > 0
+
+    def new_key(self, tenant_id, user_id):
+        """Replace a user's key; the old one stops working immediately."""
+        key = "kp_" + secrets.token_urlsafe(32)
+        with self.db.connect() as db:
+            changed = db.execute("UPDATE users SET key_hash=? WHERE id=? AND tenant_id=? AND removed=0",
+                                 (hash_key(key), user_id, tenant_id)).rowcount
+        return key if changed else None
 
     def corpus_version(self, tenant_id):
         with self.db.connect() as db:
@@ -77,6 +109,24 @@ class Store:
         return row["version"] if row else 0
 
     # ---------- documents ----------
+
+    def find_duplicate(self, tenant_id, title, groups, chunks):
+        """Id of a document with the same name, audience and content, or None."""
+        groups = sorted({g.strip() for g in groups if g.strip()})
+        content = [(c.page, c.section or "", c.text) for c in chunks]
+        with self.db.connect() as db:
+            for doc in db.execute("SELECT id FROM documents WHERE tenant_id=? AND title=?", (tenant_id, title)).fetchall():
+                shared = sorted(r["grp"] for r in db.execute("SELECT grp FROM doc_groups WHERE doc_id=?", (doc["id"],)))
+                if shared == groups and content == [(r["page"], r["section"] or "", r["text"]) for r in db.execute(
+                        "SELECT page, section, text FROM chunks WHERE doc_id=? ORDER BY ord", (doc["id"],))]:
+                    return doc["id"]
+        return None
+
+    def touch_document(self, tenant_id, doc_id):
+        """Uploading a file again makes it the newest, which is what "this document" refers to."""
+        with self.db.connect() as db:
+            db.execute("UPDATE documents SET created=CURRENT_TIMESTAMP WHERE id=?", (doc_id,))
+            db.execute("UPDATE tenants SET version=version+1 WHERE id=?", (tenant_id,))
 
     def add_document(self, tenant_id, title, source, kind, groups, chunks, vectors):
         """`groups` empty means visible to the whole tenant; otherwise only to users in one of those groups."""
@@ -97,30 +147,46 @@ class Store:
                 ids.append(chunk_id)
             db.execute("UPDATE tenants SET version=version+1 WHERE id=?", (tenant_id,))
         payload = {"tenant_id": tenant_id, "doc_id": doc_id, "public": bool(public), "groups": groups}
-        for start in range(0, len(ids), 256):
-            self.qdrant.upsert(self.COLLECTION, points=[
-                models.PointStruct(id=i, vector=np.asarray(v, dtype=np.float32).tolist(), payload=payload)
-                for i, v in zip(ids[start:start + 256], vectors[start:start + 256])])
+        try:
+            for start in range(0, len(ids), 256):
+                with self._vectors:
+                    self.qdrant.upsert(self.COLLECTION, points=[
+                        models.PointStruct(id=i, vector=np.asarray(v, dtype=np.float32).tolist(), payload=payload)
+                        for i, v in zip(ids[start:start + 256], vectors[start:start + 256])])
+        except Exception as error:   # never leave a listed document that has no vectors
+            self._delete_rows(tenant_id, doc_id)
+            with contextlib.suppress(Exception):
+                self._delete_vectors(doc_id)
+            raise StorageError("the search index is unavailable; nothing was saved") from error
         return doc_id
 
     def delete_document(self, ctx, doc_id):
+        if not self._delete_rows(ctx.tenant_id, doc_id):
+            return False
+        self._delete_vectors(doc_id)
+        return True
+
+    def _delete_rows(self, tenant_id, doc_id):
         with self.db.connect() as db:
-            row = db.execute("SELECT id FROM documents WHERE id=? AND tenant_id=?", (doc_id, ctx.tenant_id)).fetchone()
+            row = db.execute("SELECT id FROM documents WHERE id=? AND tenant_id=?", (doc_id, tenant_id)).fetchone()
             if not row:
                 return False
             chunk_ids = [r["id"] for r in db.execute("SELECT id FROM chunks WHERE doc_id=?", (doc_id,))]
             db.executemany("DELETE FROM chunks_fts WHERE rowid=?", [(i,) for i in chunk_ids])
             db.execute("DELETE FROM documents WHERE id=?", (doc_id,))
-            db.execute("UPDATE tenants SET version=version+1 WHERE id=?", (ctx.tenant_id,))
-        self.qdrant.delete(self.COLLECTION, points_selector=models.FilterSelector(filter=models.Filter(
-            must=[models.FieldCondition(key="doc_id", match=models.MatchValue(value=doc_id))])))
+            db.execute("UPDATE tenants SET version=version+1 WHERE id=?", (tenant_id,))
         return True
+
+    def _delete_vectors(self, doc_id):
+        with self._vectors:
+            self.qdrant.delete(self.COLLECTION, points_selector=models.FilterSelector(filter=models.Filter(
+                must=[models.FieldCondition(key="doc_id", match=models.MatchValue(value=doc_id))])))
 
     def list_documents(self, ctx):
         sql = ("SELECT d.id, d.title, d.source, d.kind, d.public, d.created, "  # nosec B608
                "(SELECT COUNT(*) FROM chunks WHERE doc_id=d.id) AS chunks, "
                "(SELECT group_concat(grp) FROM doc_groups WHERE doc_id=d.id) AS groups "
-               "FROM documents d WHERE d.tenant_id=? AND " + self._visible_sql(ctx)[0] + " ORDER BY d.id DESC")
+               "FROM documents d WHERE d.tenant_id=? AND " + self._visible_sql(ctx)[0] + " ORDER BY d.created DESC, d.id DESC")
         with self.db.connect() as db:
             return [dict(r) for r in db.execute(sql, (ctx.tenant_id, *self._visible_sql(ctx)[1]))]
 
@@ -164,9 +230,10 @@ class Store:
             return [r["id"] for r in db.execute(sql, (match, ctx.tenant_id, *params, limit))]
 
     def vector(self, ctx, query_vector, limit):
-        points = self.qdrant.query_points(
-            self.COLLECTION, query=np.asarray(query_vector, dtype=np.float32).tolist(), limit=limit,
-            query_filter=self._visible_qdrant(ctx), with_payload=False).points
+        with self._vectors:
+            points = self.qdrant.query_points(
+                self.COLLECTION, query=np.asarray(query_vector, dtype=np.float32).tolist(), limit=limit,
+                query_filter=self._visible_qdrant(ctx), with_payload=False).points
         return [p.id for p in points]
 
     def hydrate(self, ctx, chunk_ids):

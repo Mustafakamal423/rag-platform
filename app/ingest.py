@@ -1,8 +1,11 @@
 """Document parsing and structure-aware chunking for PDF, DOCX, XLSX, web pages and text."""
+import http.client
 import io
 import ipaddress
 import re
 import socket
+import ssl
+import urllib.error
 import urllib.parse
 import urllib.request
 from html.parser import HTMLParser
@@ -140,16 +143,57 @@ def parse_html(data):
     return parser.blocks, re.sub(r"\s+", " ", parser.title).strip()
 
 
-def _assert_public_url(url):
-    """SSRF guard: only http(s), and never a private, loopback or link-local address."""
+def _public_addresses(host, port):
+    """Resolve a host and refuse it unless every address is a normal public one."""
+    addresses = []
+    for info in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM):
+        address = ipaddress.ip_address(info[4][0])
+        address = getattr(address, "ipv4_mapped", None) or address
+        if not address.is_global or address.is_multicast or address.is_reserved:
+            raise ValueError("URL resolves to a non-public address")
+        addresses.append(info[4][0])
+    return addresses
+
+
+def _connect(target, *args, **kwargs):
+    """Replaces socket.create_connection. The name is resolved once, checked, and that checked address is the one
+    connected to, so a DNS server cannot answer differently between the check and the request."""
+    host, port = target
+    error = OSError(f"could not resolve {host}")
+    for address in _public_addresses(host, port):
+        try:
+            return socket.create_connection((address, port), *args, **kwargs)
+        except OSError as failure:
+            error = failure
+    raise error
+
+
+class _HttpConnection(http.client.HTTPConnection):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._create_connection = _connect
+
+
+class _HttpsConnection(http.client.HTTPSConnection):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._create_connection = _connect   # TLS still verifies the certificate against the host name
+
+
+class _HttpHandler(urllib.request.HTTPHandler):
+    def http_open(self, request):
+        return self.do_open(_HttpConnection, request)
+
+
+class _HttpsHandler(urllib.request.HTTPSHandler):
+    def https_open(self, request):
+        return self.do_open(_HttpsConnection, request, context=ssl.create_default_context())
+
+
+def _check_scheme(url):
     parts = urllib.parse.urlsplit(url)
     if parts.scheme not in ("http", "https") or not parts.hostname:
         raise ValueError("only http(s) URLs are allowed")
-    for info in socket.getaddrinfo(parts.hostname, parts.port or (443 if parts.scheme == "https" else 80)):
-        address = ipaddress.ip_address(info[4][0])
-        if address.is_private or address.is_loopback or address.is_link_local or address.is_reserved \
-                or address.is_multicast:
-            raise ValueError("URL resolves to a non-public address")
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -159,8 +203,9 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def fetch_url(url, max_hops=3):
     for _ in range(max_hops + 1):
-        _assert_public_url(url)
-        opener = urllib.request.build_opener(_NoRedirect)
+        _check_scheme(url)
+        # no system proxy: a proxy would do its own DNS lookup and bypass the address check
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect, _HttpHandler, _HttpsHandler)
         request = urllib.request.Request(url, headers={"User-Agent": "knowledge-platform/1.0"})
         try:
             with opener.open(request, timeout=20) as response:
@@ -189,22 +234,40 @@ def _split_sentences(text):
     return [s for s in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(])|\n+", text) if s.strip()]
 
 
+def _merge(blocks):
+    """Group consecutive blocks by (page, section). A leading newline marks where a new paragraph starts."""
+    groups = []
+    for block in blocks:
+        sentences = _split_sentences(block.text)
+        if not sentences:
+            continue
+        previous = groups[-1] if groups else None
+        if previous and (previous[0].page, previous[0].section) == (block.page, block.section):
+            previous[1].extend(["\n" + sentences[0], *sentences[1:]])
+        else:
+            groups.append((block, sentences))
+    return groups
+
+
 def chunk_blocks(blocks, max_words=config.CHUNK_WORDS, overlap_words=config.CHUNK_OVERLAP_WORDS):
     """Greedy packing of whole sentences up to max_words.
+
+    Neighbouring blocks (paragraphs, list items, table rows) with the same section and page are merged first, so
+    short paragraphs do not become tiny chunks that have lost their context.
 
     A chunk never crosses a section or page boundary, so a citation always points at one place.
     The tail of the previous chunk is repeated at the start of the next one so an answer that sits on a
     boundary is still retrievable.
     """
     chunks = []
-    for block in blocks:
+    for block, sentences in _merge(blocks):
         current, count, fresh = [], 0, 0   # fresh = sentences added since the last chunk was emitted
 
         def emit():
-            chunks.append(Chunk(text=" ".join(current).strip(), page=block.page, section=block.section,
+            chunks.append(Chunk(text=" ".join(current).replace(" \n", "\n").strip(), page=block.page, section=block.section,
                                 ord=len(chunks)))
 
-        for sentence in _split_sentences(block.text):
+        for sentence in sentences:
             while len(sentence.split()) > max_words:  # one huge "sentence" (tables, logs): hard-split it
                 parts = sentence.split()
                 head, sentence = " ".join(parts[:max_words]), " ".join(parts[max_words:])
