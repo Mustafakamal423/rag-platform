@@ -30,7 +30,7 @@ def generate(system, prompt, max_tokens=900, temperature=0.1, as_json=False):
     for attempt in range(4):
         try:
             request = urllib.request.Request(url, body, headers)
-            with urllib.request.urlopen(request, timeout=60) as response:
+            with urllib.request.urlopen(request, timeout=60) as response:  # nosec B310 - fixed https host
                 data = json.load(response)
             parts = data["candidates"][0]["content"]["parts"]
             usage = data.get("usageMetadata", {})

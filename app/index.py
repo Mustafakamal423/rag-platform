@@ -117,7 +117,7 @@ class Store:
         return True
 
     def list_documents(self, ctx):
-        sql = ("SELECT d.id, d.title, d.source, d.kind, d.public, d.created, "
+        sql = ("SELECT d.id, d.title, d.source, d.kind, d.public, d.created, "  # nosec B608
                "(SELECT COUNT(*) FROM chunks WHERE doc_id=d.id) AS chunks, "
                "(SELECT group_concat(grp) FROM doc_groups WHERE doc_id=d.id) AS groups "
                "FROM documents d WHERE d.tenant_id=? AND " + self._visible_sql(ctx)[0] + " ORDER BY d.id DESC")
@@ -126,6 +126,8 @@ class Store:
 
     # ---------- access control ----------
 
+    # The `nosec B608` marks in this file: only fixed SQL fragments and `?` placeholders are interpolated into
+    # query text. Every value that comes from a user or a request is passed as a bound parameter.
     @staticmethod
     def _visible_sql(ctx):
         """SQL predicate on alias `d` (documents): admins see their tenant, others public + their groups."""
@@ -134,7 +136,7 @@ class Store:
         if not ctx.groups:
             return "d.public=1", []
         marks = ",".join("?" * len(ctx.groups))
-        return (f"(d.public=1 OR EXISTS(SELECT 1 FROM doc_groups g WHERE g.doc_id=d.id AND g.grp IN ({marks})))",
+        return (f"(d.public=1 OR EXISTS(SELECT 1 FROM doc_groups g WHERE g.doc_id=d.id AND g.grp IN ({marks})))",  # nosec B608
                 list(ctx.groups))
 
     @staticmethod
@@ -154,7 +156,7 @@ class Store:
         if not match:
             return []
         predicate, params = self._visible_sql(ctx)
-        sql = ("SELECT chunks_fts.rowid AS id FROM chunks_fts "
+        sql = ("SELECT chunks_fts.rowid AS id FROM chunks_fts "  # nosec B608
                "JOIN chunks c ON c.id = chunks_fts.rowid JOIN documents d ON d.id = c.doc_id "
                f"WHERE chunks_fts MATCH ? AND d.tenant_id = ? AND {predicate} "
                "ORDER BY bm25(chunks_fts) LIMIT ?")
@@ -173,7 +175,7 @@ class Store:
             return []
         predicate, params = self._visible_sql(ctx)
         marks = ",".join("?" * len(chunk_ids))
-        sql = ("SELECT c.id, c.doc_id, c.page, c.section, c.text, d.title, d.source FROM chunks c "
+        sql = ("SELECT c.id, c.doc_id, c.page, c.section, c.text, d.title, d.source FROM chunks c "  # nosec B608
                f"JOIN documents d ON d.id = c.doc_id WHERE c.id IN ({marks}) AND d.tenant_id = ? AND {predicate}")
         with self.db.connect() as db:
             rows = {r["id"]: r for r in db.execute(sql, (*chunk_ids, ctx.tenant_id, *params))}
@@ -187,7 +189,7 @@ class Store:
             return []
         predicate, params = self._visible_sql(ctx)
         marks = ",".join("?" * len(doc_ids))
-        sql = ("SELECT c.id FROM chunks c JOIN documents d ON d.id = c.doc_id "
+        sql = ("SELECT c.id FROM chunks c JOIN documents d ON d.id = c.doc_id "  # nosec B608
                f"WHERE d.id IN ({marks}) AND d.tenant_id = ? AND {predicate} ORDER BY d.id DESC, c.ord ASC")
         with self.db.connect() as db:
             rows = [r["id"] for r in db.execute(sql, (*doc_ids, ctx.tenant_id, *params))]

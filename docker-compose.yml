@@ -2,11 +2,11 @@
 # Set GEMINI_API_KEY in your shell or a .env file to enable generated answers (otherwise extractive fallback).
 services:
   qdrant:
-    image: qdrant/qdrant:latest
+    image: qdrant/qdrant:v1.20.1
     volumes: ["qdrant:/qdrant/storage"]
   api:
     build: .
-    ports: ["8000:8000"]
+    ports: ["${API_PORT:-8000}:8000"]
     environment:
       QDRANT_URL: http://qdrant:6333
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}

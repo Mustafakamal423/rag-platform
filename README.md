@@ -1,11 +1,15 @@
 # Enterprise AI Knowledge Platform (RAG)
 
+[![CI](https://github.com/Mustafakamal423/rag-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/Mustafakamal423/rag-platform/actions/workflows/ci.yml)
+
 A multi-tenant question-answering service over company documents. It combines keyword and vector search, enforces
 per-document permissions *inside the search queries*, answers with citations, refuses when the documents do not
 contain the answer, and checks its own answers against the sources.
 
 Everything below was measured on a Windows laptop with no usable GPU. The numbers are real, including the ones
 that are not flattering.
+
+**More detail:** [architecture diagrams](docs/ARCHITECTURE.md) · [engineering trade-offs](docs/TRADEOFFS.md)
 
 ## What it does
 
@@ -29,6 +33,7 @@ upload (pdf/docx/xlsx/txt/md/url) -> structure-aware chunks (180 words, 30 overl
   to three alternative queries using the documents' likely wording; every alternative goes through the same
   permission-checked retriever and the same abstention threshold, so it can rescue a vocabulary mismatch but cannot
   reach restricted documents or force an answer. Normal questions are unaffected (no extra model call).
+  "This document" means the newest upload the user can see, whatever was discussed before.
 - **Other**: per-user conversation memory with follow-up rewriting, answer cache scoped by tenant + groups,
   SSRF-guarded URL ingest (re-validated on each redirect), upload limits, rate limiting (30 chats/min),
   feedback, analytics (latency, tokens, abstain rate), a dashboard UI at `/` (chat, documents, live latency and groundedness charts, the retrieval leaderboard, and the evaluation results).
@@ -49,11 +54,12 @@ Same `Retriever` code the API uses. Reproduce: `python -m eval.beir_eval` (about
 | Hybrid + cross-encoder rerank | 0.678 | 0.830 | 0.639 | about 1.3-1.9 s |
 
 **Findings**
-- Hybrid beats either retriever alone (+1.5 nDCG points over vectors, +5.6 over BM25).
+- On SciFact, hybrid beats either retriever alone (+1.5 nDCG points over vectors, +5.6 over BM25). This does not
+  hold on every dataset (see 3).
 - **The reranker made SciFact worse.** `ms-marco-MiniLM-L-6` is trained on web search and does not transfer to
   scientific-claim matching (my guess at the cause; I did not test other rerankers). I kept the reranker
-  because it is what makes abstention thresholds usable on company documents (see 2), but on a scientific corpus
-  you should call the API with `mode: "hybrid"`.
+  because it helps on question-answering text (see 3) and its score drives the abstention rule, but on a scientific
+  corpus you should call the API with `mode: "hybrid"`.
 - Latency is CPU-only and includes rerank scoring of 30 candidates (~1.3 s on this laptop).
 
 ### 2. Company-documents evaluation (`python -m eval.demo_eval`)
@@ -83,7 +89,45 @@ abstention behaviour, not a general accuracy claim. A first version of the numbe
 markers and reported 21/21; before the strict number check was added, real number changes were caught 2/18 times,
 because embeddings cannot tell "30 days" from "37 days".
 
-### 3. GPU experiment
+### 3. SQuAD 2.0: a larger public test with unanswerable questions
+
+10 Wikipedia articles (370 paragraphs), human-written questions. Reproduce: `python -m eval.squad_eval`
+(about 20 minutes on CPU; uses the Gemini key for the end-to-end part).
+
+**Finding the right paragraph** (200 answerable questions):
+
+| Retrieval mode | hit@1 | hit@3 | hit@6 | MRR@10 |
+|---|---|---|---|---|
+| BM25 only | 0.810 | 0.930 | 0.960 | 0.875 |
+| Vector only | 0.655 | 0.870 | 0.925 | 0.770 |
+| Hybrid (RRF) | 0.765 | 0.915 | 0.960 | 0.848 |
+| **Hybrid + rerank** | **0.880** | **0.960** | **0.975** | **0.923** |
+
+**End to end with `gemini-3.5-flash-lite`** (60 answerable + 40 unanswerable questions):
+
+| Check | Result |
+|---|---|
+| Answer contains the reference answer | 51/60 (4 wrong, 5 wrongly refused) |
+| Cites the reference paragraph | 50/55 answered |
+| Passed the groundedness check | 54/55 answered |
+| Unanswerable questions refused | 31/40 (9 answered anyway) |
+
+**Findings**
+- **The relevance threshold cannot detect near-miss unanswerable questions.** The reranker score barely separates
+  them from answerable ones (AUROC 0.56; 0.5 is a coin flip), and re-tuning the threshold does not help
+  (held-out balanced accuracy 0.51). The threshold only filters off-topic questions. Refusing near-miss questions
+  depends on the language model, so **the extractive fallback should not be trusted to do it**.
+- **The groundedness check does not catch them either**: an answer can quote the sources faithfully and still not
+  answer the question that was asked.
+- **Reranking helps here** (hit@1 0.765 to 0.880), the opposite of SciFact. Test it on your own data.
+- **Hybrid did worse than BM25 alone.** SQuAD questions were written while reading the paragraph and reuse its
+  words, which favours keyword search.
+
+**Caveats**: 370 paragraphs is a small search space. With 60 and 40 end-to-end questions, treat each rate as
+roughly plus or minus 10 to 13 points. "Contains the reference answer" is a string match, so some answers counted
+wrong are reasonable (for example `Fe1-xO` where the reference says `FeO`).
+
+### 4. GPU experiment
 
 I tried the DirectML build of ONNX Runtime on the laptop's NVIDIA MX450. Reranking 30 passages took about
 1.2 s versus 1.7 s on CPU (1.5x), and scores differed from the CPU by up to 9 logits, so I did not adopt it.
@@ -93,7 +137,7 @@ A faster or more accurate reranker needs a real GPU server, not this hardware.
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt -c requirements.lock   # pinned, tested versions
 .\.venv\Scripts\python.exe -m app.cli init --tenant acme --admin root      # prints the admin API key once
 .\.venv\Scripts\python.exe -m app.cli ingest --tenant acme --dir .\eval\demo_corpus
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --port 8000             # UI at http://127.0.0.1:8000
@@ -114,7 +158,17 @@ Models download on first use into `models/` (about 65 MB). Note: the embedder is
 the numbers above were measured with.
 
 Optional environment variables: `GEMINI_API_KEY`, `RAG_LLM_MODEL`, `QDRANT_URL` (use a Qdrant server instead of
-embedded mode), `RAG_DATA`, `RAG_MODELS`, `RAG_ABSTAIN_BELOW`. `docker-compose.yml` starts Qdrant + the API.
+embedded mode), `RAG_DATA`, `RAG_MODELS`, `RAG_ABSTAIN_BELOW`.
+
+### Docker
+
+```powershell
+docker compose up -d --build                                                 # API on :8000 (set API_PORT to change) + Qdrant server
+docker compose exec api python -m app.cli init --tenant acme --admin root    # prints the admin API key once
+```
+
+The first upload downloads the models into a volume. CI runs the tests, a dependency audit (`pip-audit`), static
+analysis (`bandit`) and a Docker build with a health and authentication check.
 
 ### API (header `x-api-key`)
 
@@ -131,7 +185,7 @@ embedded mode), `RAG_DATA`, `RAG_MODELS`, `RAG_ABSTAIN_BELOW`. `docker-compose.y
 ### Tests
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest -q    # 59 tests, offline (test doubles for embedder and reranker)
+.\.venv\Scripts\python.exe -m pytest -q    # 62 tests, offline (test doubles for embedder and reranker)
 ```
 
 They cover cross-tenant and cross-group isolation, API-key handling, ingest limits and the SSRF guard, RRF,
@@ -148,9 +202,12 @@ abstention, grounding (invented sentences, changed numbers, bad citations), cach
 - Vocabulary gaps still happen: asking about an "engineering budget" when the document says "research and
   development" was refused rather than guessed. Refusing is the safe failure.
 - Overview and query rewriting need the model key; offline, overviews fall back to each document's first sentence and
-  there is no rewriting. Overview summaries are not verified by the similarity check (they are abstractive).
+  there is no rewriting. Overview summaries go through the same groundedness check as other answers, but that
+  check has not been evaluated on summaries.
 - "Summarize <document you cannot see>" quietly summarizes what you can see instead, so it never confirms a
   restricted document exists.
-- The reranker is a small CPU model (see Results 1 and 3).
-- Evaluation uses one public benchmark and a small self-written corpus; there is no evaluation on real company
+- Questions that look answerable but are not get through about one time in four with the model, and more
+  without it (see Results 3).
+- The reranker is a small CPU model (see Results 1 and 4).
+- Evaluation uses two public benchmarks and a small self-written corpus; there is no evaluation on real company
   documents.

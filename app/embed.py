@@ -67,7 +67,7 @@ class HashEmbedder:
     def _one(self, text):
         vec = np.zeros(self.dim, dtype=np.float32)
         for token in re.findall(r"[a-z0-9]+", text.lower()):
-            vec[int(hashlib.md5(token.encode()).hexdigest(), 16) % self.dim] += 1.0
+            vec[int(hashlib.md5(token.encode(), usedforsecurity=False).hexdigest(), 16) % self.dim] += 1.0
         return vec
 
     def embed_documents(self, texts, batch_size=32):

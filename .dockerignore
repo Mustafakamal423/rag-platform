@@ -1,0 +1,9 @@
+.venv*
+.git
+data
+models
+**/__pycache__
+*.log
+.env
+.pytest_cache
+eval/demo_corpus

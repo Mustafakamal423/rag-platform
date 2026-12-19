@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install (pinned)
+        run: pip install -r requirements.txt -r requirements-dev.txt -c requirements.lock
+      - name: "Run tests (offline, embedder and reranker are test doubles)"
+        run: python -m pytest -q
+
+  security:
+    name: Security scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Dependency vulnerabilities (pip-audit)
+        run: |
+          pip install pip-audit
+          pip-audit -r requirements.lock --no-deps --disable-pip
+      - name: Static analysis (bandit, medium severity and above)
+        run: |
+          pip install bandit
+          bandit -r app -ll
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: docker build -t rag-platform:ci .
+      - name: Start and check health
+        run: |
+          docker run -d --name rag -p 8000:8000 rag-platform:ci
+          for i in $(seq 1 30); do
+            curl -fs http://127.0.0.1:8000/api/health && break
+            sleep 2
+          done
+          curl -fs http://127.0.0.1:8000/api/health
+          echo
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api/documents)
+          test "$code" = "401"   # no key, no access
+          curl -fs http://127.0.0.1:8000/api/benchmarks > /dev/null
+      - name: Logs on failure
+        if: failure()
+        run: docker logs rag
