@@ -181,5 +181,23 @@ class Store:
                     page=rows[i]["page"], section=rows[i]["section"] or "", text=rows[i]["text"])
                 for i in chunk_ids if i in rows]
 
+    def opening_chunks(self, ctx, doc_ids, per_doc=2):
+        """The first chunks of each given document, for overview questions. Visibility is enforced in the SQL."""
+        if not doc_ids:
+            return []
+        predicate, params = self._visible_sql(ctx)
+        marks = ",".join("?" * len(doc_ids))
+        sql = ("SELECT c.id FROM chunks c JOIN documents d ON d.id = c.doc_id "
+               f"WHERE d.id IN ({marks}) AND d.tenant_id = ? AND {predicate} ORDER BY d.id DESC, c.ord ASC")
+        with self.db.connect() as db:
+            rows = [r["id"] for r in db.execute(sql, (*doc_ids, ctx.tenant_id, *params))]
+        hits, seen = self.hydrate(ctx, rows), {}
+        out = []
+        for hit in hits:
+            seen[hit.doc_id] = seen.get(hit.doc_id, 0) + 1
+            if seen[hit.doc_id] <= per_doc:
+                out.append(hit)
+        return out
+
     def indexed_texts(self, hits):
         return [Chunk(text=h.text, section=h.section).indexed_text(h.title) for h in hits]

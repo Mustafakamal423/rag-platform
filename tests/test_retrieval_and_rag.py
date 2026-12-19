@@ -1,4 +1,7 @@
-from app import config
+import json
+
+from app import config, llm
+from app.rag import NO_ANSWER, is_overview
 from app.retrieval import rrf
 
 
@@ -95,3 +98,67 @@ def test_memory_does_not_leak_between_users(world):
         assert False, "expected PermissionError"
     except PermissionError:
         pass
+
+
+def test_overview_questions_are_recognised_and_factual_ones_are_not():
+    for q in ["whats the document about", "What's this about?", "Summarize this file", "give me an overview",
+              "What documents do I have?", "tell me about the pdf", "Whats in my files"]:
+        assert is_overview(q), q
+    for q in ["What is the hotel limit per night?", "What is the leave policy about?",
+              "What does the handbook say about leave?", "What file types can I upload?"]:
+        assert not is_overview(q), q
+
+
+def test_overview_only_describes_documents_the_user_may_see(world):
+    services, users = world
+    bob = services.engine.answer(users["bob"][0], "What documents do I have?")
+    assert bob.intent == "overview" and not bob.abstained
+    assert {c["title"] for c in bob.citations} == {"handbook.md"}
+    assert "budget" not in bob.text.lower() and "salar" not in bob.text.lower()
+    alice = services.engine.answer(users["alice"][0], "What documents do I have?")
+    assert {c["title"] for c in alice.citations} == {"handbook.md", "budget.md"}
+
+
+def test_overview_can_name_a_specific_document(world):
+    services, users = world
+    answer = services.engine.answer(users["alice"][0], "what is budget about")
+    assert answer.intent == "overview" and {c["title"] for c in answer.citations} == {"budget.md"}
+    # bob cannot see that document, so naming it must not reveal anything
+    hidden = services.engine.answer(users["bob"][0], "what is budget about")
+    assert "4.2" not in hidden.text and all(c["title"] != "budget.md" for c in hidden.citations)
+
+
+def _fake_model(queries, answer="Employees receive 25 days of annual leave. [1]"):
+    def generate(system, prompt, max_tokens=900, temperature=0.1, as_json=False):
+        if as_json:
+            return json.dumps({"intent": "fact", "queries": queries}), 5, 5
+        return answer, 10, 10
+    return generate
+
+
+def test_weak_search_is_rescued_by_model_rewritten_queries(world, monkeypatch):
+    services, users = world
+    monkeypatch.setattr(config, "ABSTAIN_BELOW", -0.24)
+    monkeypatch.setattr(llm, "available", lambda: True)
+    monkeypatch.setattr(llm, "generate", _fake_model(["employees annual leave days receive"]))
+    answer = services.engine.answer(users["bob"][0], "vacation entitlement")
+    assert not answer.abstained and "25 days" in answer.text
+    assert answer.searched_as == ["employees annual leave days receive"]
+
+
+def test_model_rewritten_queries_cannot_reach_restricted_documents(world, monkeypatch):
+    services, users = world
+    monkeypatch.setattr(config, "ABSTAIN_BELOW", -0.24)
+    monkeypatch.setattr(llm, "available", lambda: True)
+    monkeypatch.setattr(llm, "generate", _fake_model(["confidential finance budget 2027 million dollars"],
+                                                      "The budget is 4.2 million dollars. [1]"))
+    answer = services.engine.answer(users["bob"][0], "how much money is there")
+    assert answer.abstained and answer.text == NO_ANSWER
+
+
+def test_unparseable_model_output_falls_back_to_a_plain_refusal(world, monkeypatch):
+    services, users = world
+    monkeypatch.setattr(config, "ABSTAIN_BELOW", -0.24)
+    monkeypatch.setattr(llm, "available", lambda: True)
+    monkeypatch.setattr(llm, "generate", lambda *a, **k: ("not json at all", 1, 1))
+    assert services.engine.answer(users["bob"][0], "vacation entitlement").abstained

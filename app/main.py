@@ -156,6 +156,7 @@ def create_app(services: Services | None = None, chats_per_minute=30) -> FastAPI
         return {"query_id": query_id, "conversation_id": conv_id, "answer": answer.text,
                 "citations": answer.citations, "abstained": answer.abstained, "grounded": answer.grounded,
                 "flagged": answer.flagged, "unsupported": answer.unsupported, "rewritten_query": answer.rewritten,
+                "intent": answer.intent, "also_searched": answer.searched_as,
                 "generator": answer.generator, "timings": answer.timings}
 
     @app.post("/api/feedback")

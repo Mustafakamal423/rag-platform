@@ -23,6 +23,12 @@ upload (pdf/docx/xlsx/txt/md/url) -> structure-aware chunks (180 words, 30 overl
 - **Abstention**: if the best reranker score is below a threshold, it says it could not find the answer.
 - **Groundedness check**: answer sentences must be close to a source chunk, every figure in the answer must appear
   in the retrieved text, and citations must point to sources that were provided.
+- **Question understanding**: overview questions ("what's this document about?", "summarize", "what documents do I
+  have?", "what is `handbook` about?") are detected and answered from the opening sections of the documents the user may
+  see, with citations. If an ordinary question's first search is weak and a model key is set, the model rewrites it into up
+  to three alternative queries using the documents' likely wording; every alternative goes through the same
+  permission-checked retriever and the same abstention threshold, so it can rescue a vocabulary mismatch but cannot
+  reach restricted documents or force an answer. Normal questions are unaffected (no extra model call).
 - **Other**: per-user conversation memory with follow-up rewriting, answer cache scoped by tenant + groups,
   SSRF-guarded URL ingest (re-validated on each redirect), upload limits, rate limiting (30 chats/min),
   feedback, analytics (latency, tokens, abstain rate), a small web UI at `/`.
@@ -125,7 +131,7 @@ embedded mode), `RAG_DATA`, `RAG_MODELS`, `RAG_ABSTAIN_BELOW`. `docker-compose.y
 ### Tests
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest -q    # 53 tests, offline (test doubles for embedder and reranker)
+.\.venv\Scripts\python.exe -m pytest -q    # 59 tests, offline (test doubles for embedder and reranker)
 ```
 
 They cover cross-tenant and cross-group isolation, API-key handling, ingest limits and the SSRF guard, RRF,
@@ -139,8 +145,12 @@ abstention, grounding (invented sentences, changed numbers, bad citations), cach
 - No agent framework (LangGraph); the pipeline is a fixed sequence on purpose.
 - The groundedness check is heuristic. It catches invented sentences and changed figures, but it cannot prove
   every claim true; changed dates written as words, negations and swapped names can slip through.
-- Retrieval vocabulary gaps happen: asking about an "engineering budget" when the document says "research and
+- Vocabulary gaps still happen: asking about an "engineering budget" when the document says "research and
   development" was refused rather than guessed. Refusing is the safe failure.
+- Overview and query rewriting need the model key; offline, overviews fall back to each document's first sentence and
+  there is no rewriting. Overview summaries are not verified by the similarity check (they are abstractive).
+- "Summarize <document you cannot see>" quietly summarizes what you can see instead, so it never confirms a
+  restricted document exists.
 - The reranker is a small CPU model (see Results 1 and 3).
 - Evaluation uses one public benchmark and a small self-written corpus; there is no evaluation on real company
   documents.
