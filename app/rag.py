@@ -89,6 +89,7 @@ class Answer:
     unsupported: list = field(default_factory=list)
     rewritten: str = ""
     intent: str = "fact"          # "fact" or "overview"
+    sources: list = field(default_factory=list)   # ids of the documents the answer was built from
     searched_as: list = field(default_factory=list)   # alternative queries the model suggested, if any
     timings: dict = field(default_factory=dict)
     tokens_in: int = 0
@@ -128,10 +129,10 @@ class RagEngine:
 
     # ---------- conversation memory ----------
 
-    def history(self, ctx, conv_id, limit=6):
+    def history(self, ctx, conv_id, limit=6, one_document=False):
         """Only the caller's own conversations: memory must never cross users. Messages from before the newest
         document was added are ignored, so a follow-up after an upload is not completed with the old document."""
-        newest = max((d["created"] for d in self.store.list_documents(ctx)), default="")
+        newest = "" if one_document else max((d["created"] for d in self.store.list_documents(ctx)), default="")
         with self.store.db.connect() as db:
             rows = db.execute(
                 "SELECT m.role, m.content FROM messages m JOIN conversations c ON c.id = m.conv_id "
@@ -220,10 +221,7 @@ class RagEngine:
     def search_in(self, ctx, query, doc_id=None):
         """Normal retrieval, or restricted to one document. If nothing in that document matches we return nothing
         (and refuse) instead of answering from a different one."""
-        if doc_id is None:
-            return self.retriever.search(ctx, query)
-        hits, timings = self.retriever.search(ctx, query, k=config.RERANK_TOP)
-        return [h for h in hits if h.doc_id == doc_id][:config.FINAL_TOP], timings
+        return self.retriever.search(ctx, query, doc_id=doc_id)
 
     def search_alternatives(self, ctx, hits, queries, doc_id=None):
         """Search again with each alternative wording and keep each chunk's best score. All searches go through the
@@ -271,16 +269,18 @@ class RagEngine:
                 lines.append(f"{hit.title}: {sentences[0]} [{number}]")
         return "\n".join(lines) if lines else NO_ANSWER
 
-    def answer(self, ctx: UserCtx, question, conv_id=None) -> Answer:
+    def answer(self, ctx: UserCtx, question, conv_id=None, doc_id=None) -> Answer:
+        """`doc_id` answers from that one document. The caller must have checked that the user can see it."""
         started = time.perf_counter()
-        history = self.history(ctx, conv_id) if conv_id else []
+        history = self.history(ctx, conv_id, one_document=doc_id is not None) if conv_id else []
         # "this document" means the newest one the user can see. Take that from the user's own words, never from a
         # rewrite based on the chat, which could name an older document.
-        about_newest = bool(SINGULAR.search(question)) or (not history and points_at_upload(question))
+        about_newest = doc_id is None and (
+            bool(SINGULAR.search(question)) or (not history and points_at_upload(question)))
         standalone = question if about_newest else self.rewrite(question, history)
 
         cache_key = (ctx.tenant_id, tuple(sorted(ctx.groups)), ctx.is_admin, standalone.lower().strip(),
-                     self.store.corpus_version(ctx.tenant_id))
+                     doc_id, self.store.corpus_version(ctx.tenant_id))
         cached = self.cache.get(cache_key)
         if cached:
             return Answer(**{**cached.__dict__, "tokens_in": 0, "tokens_out": 0, "cost": 0.0,
@@ -289,7 +289,7 @@ class RagEngine:
         intent = "overview" if is_overview(standalone) or self.asks_about_document(ctx, standalone) else "fact"
         alternatives, hits, timings = [], [], {}
         if intent == "fact":
-            focus = self.newest_document(ctx) if about_newest else None
+            focus = doc_id if doc_id is not None else self.newest_document(ctx) if about_newest else None
             hits, timings = self.search_in(ctx, standalone, focus)
             if (not hits or hits[0].score < config.ABSTAIN_BELOW) and llm.available():
                 # Weak first search: let the model work out what is being asked and how the documents might word it.
@@ -299,9 +299,10 @@ class RagEngine:
                     hits = self.search_alternatives(ctx, hits, alternatives, focus)
                 timings["understand_ms"] = round((time.perf_counter() - t) * 1000, 2)
         if intent == "overview":
-            hits = self.overview_sources(ctx, standalone)
+            hits = (self.store.opening_chunks(ctx, [doc_id], per_doc=6) if doc_id is not None
+                    else self.overview_sources(ctx, standalone))
         result = Answer(text=NO_ANSWER, rewritten=standalone if standalone != question else "", intent=intent,
-                        searched_as=alternatives, timings=timings)
+                        searched_as=alternatives, timings=timings, sources=sorted({h.doc_id for h in hits}))
         if not hits or (intent == "fact" and hits[0].score < config.ABSTAIN_BELOW):
             result.abstained = True   # nothing relevant: skip the generator entirely (no cost, no hallucination)
         else:
@@ -334,14 +335,16 @@ class RagEngine:
             self.cache.put(cache_key, result)
         return result
 
-    def remember(self, ctx, conv_id, question, answer_text):
+    def remember(self, ctx, conv_id, question, answer_text, doc_id=None, meta=None):
         with self.store.db.connect() as db:
             if conv_id is None:
-                conv_id = db.execute("INSERT INTO conversations(user_id) VALUES(?)", (ctx.user_id,)).lastrowid
+                conv_id = db.execute("INSERT INTO conversations(user_id, doc_id) VALUES(?,?)",
+                                     (ctx.user_id, doc_id)).lastrowid
             else:
                 owner = db.execute("SELECT user_id FROM conversations WHERE id=?", (conv_id,)).fetchone()
                 if not owner or owner["user_id"] != ctx.user_id:
                     raise PermissionError("conversation not found")
-            db.executemany("INSERT INTO messages(conv_id, role, content) VALUES(?,?,?)",
-                           [(conv_id, "user", question), (conv_id, "assistant", answer_text)])
+            db.executemany("INSERT INTO messages(conv_id, role, content, meta) VALUES(?,?,?,?)",
+                           [(conv_id, "user", question, None),
+                            (conv_id, "assistant", answer_text, json.dumps(meta) if meta else None)])
         return conv_id

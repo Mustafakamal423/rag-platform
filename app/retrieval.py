@@ -22,8 +22,9 @@ class Retriever:
         self.store, self.embedder, self.reranker = store, embedder, reranker
 
     def search(self, ctx: UserCtx, query, k=config.FINAL_TOP, mode="hybrid_rerank",
-               candidates=config.CANDIDATES, rerank_top=config.RERANK_TOP, query_vector=None):
-        """Returns (hits, timings_ms). Every hit is one the user is allowed to see."""
+               candidates=config.CANDIDATES, rerank_top=config.RERANK_TOP, query_vector=None, doc_id=None):
+        """Returns (hits, timings_ms). Every hit is one the user is allowed to see. `doc_id` limits the search to one
+        document; it narrows the permission filter and never widens it."""
         if mode not in MODES:
             raise ValueError(f"mode must be one of {MODES}")
         timings, started = {}, time.perf_counter()
@@ -34,14 +35,14 @@ class Retriever:
         ranked_lists = []
         if mode in ("bm25", "hybrid", "hybrid_rerank"):
             t = time.perf_counter()
-            ranked_lists.append(self.store.bm25(ctx, query, candidates))
+            ranked_lists.append(self.store.bm25(ctx, query, candidates, doc_id))
             lap("bm25_ms", t)
         if mode in ("vector", "hybrid", "hybrid_rerank"):
             t = time.perf_counter()
             vector = query_vector if query_vector is not None else self.embedder.embed_queries([query])[0]
             lap("embed_ms", t)
             t = time.perf_counter()
-            ranked_lists.append(self.store.vector(ctx, vector, candidates))
+            ranked_lists.append(self.store.vector(ctx, vector, candidates, doc_id))
             lap("vector_ms", t)
 
         t = time.perf_counter()

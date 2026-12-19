@@ -21,6 +21,7 @@ EVAL = Path(__file__).parent.parent / "eval"
 class ChatRequest(BaseModel):
     question: str = Field(min_length=2, max_length=2000)
     conversation_id: int | None = None
+    document_id: int | None = None
 
 
 class SearchRequest(BaseModel):
@@ -173,6 +174,54 @@ def create_app(services: Services | None = None, chats_per_minute=30) -> FastAPI
             {"doc_id": h.doc_id, "title": h.title, "page": h.page, "section": h.section,
              "score": round(h.score, 4), "text": h.text} for h in hits]}
 
+    def visible_documents(ctx):
+        return {d["id"]: d["title"] for d in svc().store.list_documents(ctx)}
+
+    def own_conversation(ctx, conv_id):
+        with svc().store.db.connect() as db:
+            row = db.execute("SELECT id, doc_id FROM conversations WHERE id=? AND user_id=?",
+                             (conv_id, ctx.user_id)).fetchone()
+        if not row:
+            raise HTTPException(404, "conversation not found")
+        return row
+
+    @app.get("/api/conversations")
+    def conversations(document_id: int | None = None, ctx: UserCtx = Depends(current_user)):
+        titles = visible_documents(ctx)
+        with svc().store.db.connect() as db:
+            rows = db.execute(
+                "SELECT c.id, c.doc_id, (SELECT content FROM messages WHERE conv_id=c.id ORDER BY id LIMIT 1) title,"
+                " (SELECT MAX(created) FROM messages WHERE conv_id=c.id) updated FROM conversations c "
+                "WHERE c.user_id=? ORDER BY updated DESC, c.id DESC", (ctx.user_id,)).fetchall()
+        return [{"id": r["id"], "title": r["title"], "updated": r["updated"], "document_id": r["doc_id"],
+                 "document": titles.get(r["doc_id"], "removed document") if r["doc_id"] else None}
+                for r in rows if r["title"] and (document_id is None or r["doc_id"] == document_id)][:100]
+
+    @app.get("/api/conversations/{conv_id}")
+    def conversation(conv_id: int, ctx: UserCtx = Depends(current_user)):
+        row = own_conversation(ctx, conv_id)
+        visible = visible_documents(ctx)
+        with svc().store.db.connect() as db:
+            messages = db.execute("SELECT role, content, meta FROM messages WHERE conv_id=? ORDER BY id",
+                                  (conv_id,)).fetchall()
+        out = []
+        for m in messages:
+            meta = json.loads(m["meta"]) if m["meta"] else {}
+            text = m["content"]
+            # access can change after an answer was written, so check again before showing it
+            if m["role"] == "assistant" and not set(meta.get("sources", [])) <= set(visible):
+                text, meta = "This answer used a document you can no longer open.", {}
+            out.append({"role": m["role"], "content": text, "meta": meta})
+        return {"id": row["id"], "document_id": row["doc_id"], "messages": out}
+
+    @app.delete("/api/conversations/{conv_id}")
+    def delete_conversation(conv_id: int, ctx: UserCtx = Depends(current_user)):
+        own_conversation(ctx, conv_id)
+        with svc().store.db.connect() as db:
+            db.execute("DELETE FROM messages WHERE conv_id=?", (conv_id,))
+            db.execute("DELETE FROM conversations WHERE id=?", (conv_id,))
+        return {"deleted": conv_id}
+
     @app.post("/api/chat")
     def chat(body: ChatRequest, ctx: UserCtx = Depends(current_user)):
         now = time.time()
@@ -184,9 +233,16 @@ def create_app(services: Services | None = None, chats_per_minute=30) -> FastAPI
         window.append(now)
 
         engine = svc().engine
+        doc_id = body.document_id
+        if body.conversation_id is not None:   # a conversation keeps the document it was started with
+            doc_id = own_conversation(ctx, body.conversation_id)["doc_id"]
+        if doc_id is not None and doc_id not in visible_documents(ctx):
+            raise HTTPException(404, "document not found")
         try:
-            answer = engine.answer(ctx, body.question, body.conversation_id)
-            conv_id = engine.remember(ctx, body.conversation_id, body.question, answer.text)
+            answer = engine.answer(ctx, body.question, body.conversation_id, doc_id)
+            meta = {"citations": answer.citations, "abstained": answer.abstained, "grounded": answer.grounded,
+                    "flagged": answer.flagged, "sources": answer.sources}
+            conv_id = engine.remember(ctx, body.conversation_id, body.question, answer.text, doc_id, meta)
         except PermissionError:
             raise HTTPException(404, "conversation not found")
         with svc().store.db.connect() as db:

@@ -38,7 +38,8 @@ upload (pdf/docx/xlsx/txt/md/url) -> chunks up to 180 words (30 overlap; short p
   "This document" means the newest upload the user can see, whatever was discussed before.
 - **Other**: per-user conversation memory with follow-up rewriting, answer cache scoped by tenant + groups,
   SSRF-guarded URL ingest (only public addresses, checked on the address actually connected to), upload limits, rate limiting (30 chats/min),
-  feedback, analytics (latency, tokens, abstain rate), a web UI at `/` with three views: Ask; Documents (upload, add a web page, delete); Admin (usage, answer quality,
+  feedback, analytics (latency, tokens, abstain rate), a web UI at `/`: sign in as admin or employee (employees can be sent a sign-in link); Documents (add, open and ask
+  about one file or all of them); History (past conversations and documents); Admin, shown to admins only (usage, answer quality,
   unanswered questions, people, test results). Uploading the same file twice keeps one copy.
 - **LLM**: Gemini over REST when `GEMINI_API_KEY` is set. Without a key it falls back to extractive answers
   (best-matching source sentences, verbatim), so the whole pipeline is testable offline.
@@ -163,6 +164,14 @@ the numbers above were measured with.
 Optional environment variables: `GEMINI_API_KEY`, `RAG_LLM_MODEL`, `QDRANT_URL` (use a Qdrant server instead of
 embedded mode), `RAG_DATA`, `RAG_MODELS`, `RAG_ABSTAIN_BELOW`.
 
+### Put it online
+
+`render.yaml` deploys the Dockerfile to [Render](https://render.com): choose **New > Blueprint**, pick your copy of
+this repository, and enter `RAG_ADMIN_KEY` (at least 24 random characters; you sign in with it as admin) and, if you
+want written answers, `GEMINI_API_KEY`. The app uses about 400 MB of memory. A free instance sleeps when idle and has
+no permanent disk, so use it for demonstrations, not for documents you need to keep. This blueprint has not been
+tried on Render yet.
+
 ### Docker
 
 ```powershell
@@ -190,7 +199,7 @@ analysis (`bandit`) and a Docker build with a health and authentication check.
 ### Tests
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest -q    # 73 tests, offline (test doubles for embedder and reranker)
+.\.venv\Scripts\python.exe -m pytest -q    # 76 tests, offline (test doubles for embedder and reranker)
 ```
 
 They cover cross-tenant and cross-group isolation, API-key handling, ingest limits and the SSRF guard, RRF,

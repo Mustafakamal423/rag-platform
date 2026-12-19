@@ -55,6 +55,10 @@ class Store:
         with self.db.connect() as db:   # column added later; older databases need it
             if "removed" not in {r["name"] for r in db.execute("PRAGMA table_info(users)")}:
                 db.execute("ALTER TABLE users ADD COLUMN removed INTEGER NOT NULL DEFAULT 0")
+            if "doc_id" not in {r["name"] for r in db.execute("PRAGMA table_info(conversations)")}:
+                db.execute("ALTER TABLE conversations ADD COLUMN doc_id INTEGER")
+            if "meta" not in {r["name"] for r in db.execute("PRAGMA table_info(messages)")}:
+                db.execute("ALTER TABLE messages ADD COLUMN meta TEXT")
 
     # ---------- tenants and users ----------
 
@@ -81,6 +85,15 @@ class Store:
             return None
         groups = tuple(g for g in row["groups"].split(",") if g)
         return UserCtx(row["id"], row["tenant_id"], groups, bool(row["is_admin"]), row["name"])
+
+    def ensure_admin(self, tenant_name, key):
+        """For hosts with no shell: make sure this exact key belongs to an admin."""
+        if len(key) < 24:
+            raise ValueError("RAG_ADMIN_KEY must be at least 24 characters of random text")
+        tenant_id = self.create_tenant(tenant_name)
+        with self.db.connect() as db:
+            db.execute("INSERT OR IGNORE INTO users(tenant_id, name, groups, is_admin, key_hash) VALUES(?,?,'',1,?)",
+                       (tenant_id, "admin", hash_key(key)))
 
     def list_users(self, tenant_id):
         with self.db.connect() as db:
@@ -217,11 +230,13 @@ class Store:
 
     # ---------- retrieval ----------
 
-    def bm25(self, ctx, query, limit):
+    def bm25(self, ctx, query, limit, doc_id=None):
         match = fts_query(query)
         if not match:
             return []
         predicate, params = self._visible_sql(ctx)
+        if doc_id is not None:
+            predicate, params = predicate + " AND d.id = ?", [*params, doc_id]
         sql = ("SELECT chunks_fts.rowid AS id FROM chunks_fts "  # nosec B608
                "JOIN chunks c ON c.id = chunks_fts.rowid JOIN documents d ON d.id = c.doc_id "
                f"WHERE chunks_fts MATCH ? AND d.tenant_id = ? AND {predicate} "
@@ -229,11 +244,14 @@ class Store:
         with self.db.connect() as db:
             return [r["id"] for r in db.execute(sql, (match, ctx.tenant_id, *params, limit))]
 
-    def vector(self, ctx, query_vector, limit):
+    def vector(self, ctx, query_vector, limit, doc_id=None):
+        visible = self._visible_qdrant(ctx)
+        if doc_id is not None:
+            visible.must.append(models.FieldCondition(key="doc_id", match=models.MatchValue(value=doc_id)))
         with self._vectors:
             points = self.qdrant.query_points(
                 self.COLLECTION, query=np.asarray(query_vector, dtype=np.float32).tolist(), limit=limit,
-                query_filter=self._visible_qdrant(ctx), with_payload=False).points
+                query_filter=visible, with_payload=False).points
         return [p.id for p in points]
 
     def hydrate(self, ctx, chunk_ids):

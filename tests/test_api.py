@@ -123,3 +123,44 @@ def test_one_rating_per_person_per_answer(world):
     for rating in (1, 1, 1, -1):
         client.post("/api/feedback", json={"query_id": query["query_id"], "rating": rating}, headers=h["bob"])
     assert client.get("/api/analytics", headers=h["root"]).json()["feedback"] == {"down": 1}
+
+
+def test_asking_inside_a_document_and_reading_history(world):
+    services, users = world
+    client, h = client_for(world)
+    docs = {d["title"]: d["id"] for d in client.get("/api/documents", headers=h["root"]).json()}
+    ask = lambda who, question, **extra: client.post("/api/chat", json={"question": question, **extra}, headers=h[who])
+
+    assert ask("bob", "What is the finance budget?", document_id=docs["budget.md"]).status_code == 404
+    inside = ask("bob", "How many days of annual leave?", document_id=docs["handbook.md"]).json()
+    assert {c["title"] for c in inside["citations"]} == {"handbook.md"}
+    other = ask("alice", "How many days of annual leave?", document_id=docs["budget.md"]).json()
+    assert "25" not in other["answer"]                 # never answered from a different document
+
+    listed = client.get("/api/conversations", headers=h["bob"]).json()
+    assert [c["document"] for c in listed] == ["handbook.md"]
+    conv = inside["conversation_id"]
+    assert len(client.get(f"/api/conversations/{conv}", headers=h["bob"]).json()["messages"]) == 2
+    assert client.get(f"/api/conversations/{conv}", headers=h["alice"]).status_code == 404
+    assert client.delete(f"/api/conversations/{conv}", headers=h["alice"]).status_code == 404
+
+    services.store.delete_document(users["root"][0], docs["handbook.md"])
+    hidden = client.get(f"/api/conversations/{conv}", headers=h["bob"]).json()["messages"][1]
+    assert "25" not in hidden["content"] and hidden["meta"] == {}
+    assert ask("bob", "and who approves it?", conversation_id=conv).status_code == 404
+
+
+def test_an_employee_cannot_make_an_admin(world):
+    services, users = world
+    client, h = client_for(world)
+    body = {"name": "eve", "is_admin": True}
+    assert client.post("/api/users", json=body, headers=h["bob"]).status_code == 403
+    assert client.post("/api/users", json=body).status_code == 401
+
+
+def test_admin_key_from_the_environment(services):
+    key = "kp_" + "x" * 40
+    services.store.ensure_admin("company", key)
+    services.store.ensure_admin("company", key)
+    assert services.store.user_for_key(key).is_admin
+    assert len(services.store.list_users(services.store.create_tenant("company"))) == 1

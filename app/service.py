@@ -12,6 +12,8 @@ class Services:
     def __init__(self, store=None, embedder=None, reranker=None):
         self._ingesting = threading.Lock()
         self.store = store or Store()
+        if config.ADMIN_KEY:
+            self.store.ensure_admin(config.TENANT, config.ADMIN_KEY)
         self.embedder = embedder or Embedder()
         self.reranker = reranker or Reranker()
         self.retriever = Retriever(self.store, self.embedder, self.reranker)

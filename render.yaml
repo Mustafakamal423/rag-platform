@@ -1,0 +1,13 @@
+# Render blueprint: New > Blueprint > pick this repository. Render asks for the two secret values.
+# The free plan has no permanent disk: uploaded files, users and history are lost when the service restarts.
+services:
+  - type: web
+    name: ask-company-documents
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: RAG_ADMIN_KEY     # your admin sign-in key: at least 24 random characters
+        sync: false
+      - key: GEMINI_API_KEY    # optional; without it answers are sentences copied from the documents
+        sync: false

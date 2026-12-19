@@ -1,5 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
 <title>Ask your company documents</title>
 <style>
 :root{--ink:#111827;--muted:#6b7280;--line:#e5e7eb;--soft:#f3f4f6;--bg:#f4f5f7;--green:#10b981;--green-d:#047857;--green-bg:#d1fae5;
@@ -79,46 +80,76 @@ td{padding:10px 6px;border-bottom:1px solid #f1f2f4;font-size:13px}
 .secret{margin-top:10px;word-break:break-all;background:var(--amber-bg);border:1px solid #fde68a;border-radius:12px;padding:10px 12px;font-size:13px}
 .list{margin:0;padding-left:18px}.scroll{overflow-x:auto}
 @media(max-width:700px){.top{flex-wrap:wrap;padding:12px 14px}.wrap{padding:0 12px}.card{padding:16px}#health{display:none}}
+.login{max-width:420px;width:100%;margin:8vh auto;text-align:center;display:grid;gap:14px}
+.roles{display:grid;grid-template-columns:1fr 1fr;gap:10px}.roles button{border:1px solid var(--line);background:#fff;border-radius:14px;padding:12px;cursor:pointer;font-weight:600}
+.roles button.on{border-color:var(--navy);background:var(--blue-bg);color:var(--navy)}
+.login .field{width:100%;text-align:left}.open{border:0;background:none;padding:0;cursor:pointer;color:var(--navy);font-weight:550;text-align:left}
+.cols{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:22px}@media(max-width:900px){.cols{grid-template-columns:1fr}}
+.past{display:block;width:100%;text-align:left;border:1px solid var(--line);background:#fff;border-radius:12px;padding:8px 10px;margin-bottom:8px;cursor:pointer;font-size:13px}
+.past small{display:block;color:var(--muted)}.titlebar{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.titlebar h2{margin:0;font-size:16px}
 </style></head><body>
 
+<div class="wrap" id="loginScreen" hidden>
+ <form class="card login" id="loginForm">
+  <h1 style="margin:0;font-size:20px">Ask your company documents</h1>
+  <div class="note">Who are you signing in as?</div>
+  <div class="roles"><button type="button" id="asAdmin" class="on">Admin</button><button type="button" id="asEmployee">Employee</button></div>
+  <input class="field" id="key" type="password" placeholder="Access key" aria-label="Access key" autocomplete="off">
+  <button class="btn solid" type="submit">Sign in</button>
+  <div class="note err" id="loginMsg" role="alert"></div>
+  <div class="note" id="loginHint"></div>
+ </form>
+</div>
+
+<div id="app" hidden>
 <div class="top">
- <div class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg></div>
  <h1>Ask your company documents</h1>
  <nav class="tabs" aria-label="Views">
-  <button data-view="ask" class="on">Ask</button><button data-view="documents">Documents</button><button data-view="admin" id="adminTab" hidden>Admin</button>
+  <button data-view="documents">Documents</button><button data-view="history">History</button><button data-view="admin" id="adminTab" hidden>Admin</button>
  </nav>
  <span class="grow"></span>
  <span class="pill" id="health"><span class="dot off"></span>connecting</span>
- <input class="field" id="key" type="password" placeholder="Access key" aria-label="Access key" size="22" autocomplete="off">
- <button class="btn" id="save">Sign in</button>
+ <span class="pill blue" id="who"></span>
+ <button class="btn" id="signOut">Sign out</button>
 </div>
 
 <div class="wrap">
 
- <section class="view" id="view-ask">
-  <div class="card narrow">
-   <div class="head"><div class="grow"><h2>Ask a question</h2><small id="subtitle">Enter your access key at the top to begin.</small></div>
-    <button class="btn stop" id="clear">New conversation</button></div>
-   <div class="chips" id="chips"></div>
-   <div id="chat"></div>
-   <div class="ask"><input class="field" id="q" aria-label="Your question" placeholder="Ask about your documents"><button class="btn solid" id="ask">Ask</button></div>
-   <div class="note" id="askNote" style="margin-top:8px"></div>
-  </div>
- </section>
-
- <section class="view" id="view-documents" hidden>
-  <div class="card narrow">
+ <section class="view" id="view-documents">
+  <div class="card narrow" id="addCard">
    <h3>Add a document</h3>
    <div class="upload">
     <input type="file" id="file" aria-label="File" accept=".pdf,.docx,.xlsx,.txt,.md">
     <div class="inline"><input class="field" id="url" aria-label="Web address" placeholder="or paste a web page address"><button class="btn" id="addUrl">Add web page</button></div>
-    <input class="field" id="groups" aria-label="Who can see it" placeholder="Who can see it: group names separated by commas (empty = everyone)">
+    <input class="field" id="groups" aria-label="Who can see it">
     <div class="inline"><button class="btn solid" id="upload">Upload file</button><span class="note" id="upmsg" role="status"></span></div>
    </div>
-   <h3 style="margin-top:18px">Your documents</h3>
-   <div class="scroll"><table><thead><tr><th>Name</th><th>Who can see it</th><th>Passages</th><th></th></tr></thead><tbody id="docs"></tbody></table></div>
-   <div class="empty" id="docsEmpty" style="margin-top:10px">No documents yet.</div>
   </div>
+  <div class="card narrow">
+   <div class="titlebar"><h3 style="margin:0">Documents</h3><span class="grow" style="flex:1"></span><button class="btn" id="askAll">Ask all documents</button></div>
+   <div class="note">Open a document to ask about it.</div>
+   <div class="scroll"><table><thead><tr><th>Name</th><th>Who can see it</th><th>Added</th><th></th></tr></thead><tbody id="docs"></tbody></table></div>
+   <div class="empty" id="docsEmpty" style="margin-top:10px" hidden>No documents yet.</div>
+  </div>
+ </section>
+
+ <section class="view" id="view-chat" hidden>
+  <div class="titlebar"><button class="btn" id="back">&larr; Documents</button><h2 id="chatTitle"></h2><span style="flex:1"></span><button class="btn stop" id="clear">New conversation</button></div>
+  <div class="cols">
+   <div class="card">
+    <div class="chips" id="chips"></div>
+    <div id="chat"></div>
+    <div class="ask"><input class="field" id="q" aria-label="Your question"><button class="btn solid" id="ask">Ask</button></div>
+    <div class="note" id="askNote" style="margin-top:8px"></div>
+   </div>
+   <div class="card"><h3>Earlier conversations here</h3><div id="pastHere"></div></div>
+  </div>
+ </section>
+
+ <section class="view" id="view-history" hidden>
+  <div class="card narrow"><h3>Your conversations</h3><div class="note" style="margin:-6px 0 10px">Only you can see these.</div><div id="allConvs"></div></div>
+  <div class="card narrow"><h3>Documents added</h3>
+   <div class="scroll"><table><thead><tr><th>Name</th><th>Added</th><th>Who can see it</th></tr></thead><tbody id="docHistory"></tbody></table></div></div>
  </section>
 
  <section class="view" id="view-admin" hidden>
@@ -180,12 +211,13 @@ td{padding:10px 6px;border-bottom:1px solid #f1f2f4;font-size:13px}
   </div>
  </section>
 </div>
+</div>
 
 <script>
 const $=id=>document.getElementById(id);
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e};
 const key=()=>localStorage.getItem('kp_key')||'';
-let conv=null,me=null;
+let conv=null,me=null,openDoc=null,wanted='admin',session=0;
 async function api(path,opt={}){
   const r=await fetch(path,{...opt,headers:{'X-API-Key':key(),...(opt.headers||{})}});
   const d=await r.json().catch(()=>({}));
@@ -193,7 +225,7 @@ async function api(path,opt={}){
   return d}
 const JSONH={'Content-Type':'application/json'};
 const pct=v=>Math.round(v)+'%';
-const say=e=>e.status===401?'Enter a valid access key at the top first.':e.status===429?'Too many questions. Wait a moment.':e.message;
+const say=e=>e.status===401?'That access key is not valid.':e.status===429?'Too many questions. Wait a moment.':e.message;
 const list=s=>s.split(',').map(x=>x.trim()).filter(Boolean);
 /* a button that asks once more before doing something that cannot be undone */
 function confirmButton(label,action){const b=el('button','link danger',label);let armed=false;
@@ -226,38 +258,6 @@ function barChart(host,items,fmt=v=>String(v)){
   host.innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="100%"><line x1="${L}" x2="${W-R}" y1="${H-B}" y2="${H-B}" stroke="#e5e7eb"/>${g}</svg>`}
 
 
-/* ---------- views ---------- */
-function show(view){
-  if(view==='admin'&&!(me&&me.is_admin))view='ask';
-  document.querySelectorAll('.view').forEach(v=>v.hidden=v.id!=='view-'+view);
-  document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.view===view));
-  if(view==='admin'){loadStats();loadUsers()}
-  if(view==='documents')loadDocs()}
-document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>show(b.dataset.view));
-
-async function health(){try{const h=await api('/api/health');$('health').innerHTML='<span class="dot"></span>'+(h.llm?'online':'online, without AI writing')}
-  catch{$('health').innerHTML='<span class="dot off"></span>offline'}}
-
-/* ---------- documents ---------- */
-async function loadDocs(){
-  try{const d=await api('/api/documents');const b=$('docs');b.replaceChildren();
-    d.forEach(x=>{const r=el('tr'),act=el('td');
-      if(me&&me.is_admin)act.append(confirmButton('Delete',async()=>{try{await api('/api/documents/'+x.id,{method:'DELETE'});$('upmsg').textContent='Deleted '+x.title+'.';loadDocs()}catch(e){$('upmsg').textContent=say(e)}}));
-      r.append(el('td','',x.title),el('td','',x.public?'everyone':x.groups),el('td','',x.chunks),act);b.append(r)});
-    $('docsEmpty').hidden=!!d.length;$('askNote').textContent='';
-    $('subtitle').textContent=d.length?`Answers come only from the ${d.length} document${d.length>1?'s':''} you can see.`:'No documents yet. Add one under Documents.'}
-  catch(e){$('askNote').textContent=say(e)}}
-async function added(request){
-  $('upmsg').textContent='Reading…';
-  try{const d=await request();
-    $('upmsg').textContent=d.duplicate?d.title+' was already there. It now counts as your newest document.':'Added '+d.title+'.';
-    conv=null;$('chat').replaceChildren(el('div','msg bot','Added '+d.title+'. New conversation started, so "this document" means this one.'));loadDocs()}
-  catch(e){$('upmsg').textContent=say(e)}}
-$('upload').onclick=()=>{const f=$('file').files[0];if(!f){$('upmsg').textContent='Choose a file first.';return}
-  const fd=new FormData();fd.append('file',f);fd.append('groups',$('groups').value);added(()=>api('/api/documents',{method:'POST',body:fd}))};
-$('addUrl').onclick=()=>{const url=$('url').value.trim();if(!url){$('upmsg').textContent='Paste a web address first.';return}
-  added(()=>api('/api/documents/url',{method:'POST',headers:JSONH,body:JSON.stringify({url,groups:list($('groups').value)})}))};
-
 /* ---------- admin ---------- */
 const kpi=(l,v)=>`<div class="kpi"><small>${l}</small><b>${v}</b></div>`;
 async function loadStats(){
@@ -277,11 +277,13 @@ async function loadStats(){
       fmt:v=>Math.round(v),avg:lat.length?lat.reduce((x,y)=>x+y,0)/lat.length:undefined});
     lineChart($('chGround'),{series:[{name:'Match score (0 to 1)',color:'#e8890c',values:gr,w:2.5,dots:true}],yMin:0,yMax:1,fmt:v=>(Math.round(v*100)/100).toFixed(2)})
   }catch(e){$('foot').textContent=say(e)}}
-function showKey(name,k){const s=$('secret');s.hidden=false;s.textContent=`Access key for ${name}, shown only once: ${k}`}
+function showKey(name,k){const s=$('secret');s.hidden=false;const link=location.origin+location.pathname+'#key='+encodeURIComponent(k);
+  const copy=el('button','btn','Copy sign-in link');copy.type='button';copy.onclick=()=>navigator.clipboard.writeText(link).then(()=>copy.textContent='Copied',()=>copy.textContent='Copy failed: select the link');
+  s.replaceChildren(el('div','',`Send ${name} this link privately. It signs them in, so anyone who has it gets their access. Shown only once.`),el('div','',link),copy)}
 async function loadUsers(){
   try{const users=await api('/api/users');$('users').replaceChildren(...users.map(u=>{const r=el('tr'),act=el('td');
     const renew=confirmButton('New key',async()=>{try{const d=await api(`/api/users/${u.id}/key`,{method:'POST'});showKey(u.name,d.api_key);
-        if(u.id===me.id){localStorage.setItem('kp_key',d.api_key);$('key').value=d.api_key}}catch(e){$('userMsg').textContent=say(e)}});
+        if(u.id===me.id)localStorage.setItem('kp_key',d.api_key)}catch(e){$('userMsg').textContent=say(e)}});
     act.append(renew);
     if(u.id!==me.id)act.append(confirmButton('Remove',async()=>{try{await api('/api/users/'+u.id,{method:'DELETE'});loadUsers()}catch(e){$('userMsg').textContent=say(e)}}));
     r.append(el('td','',u.name+(u.is_admin?' (admin)':'')),el('td','',u.groups.join(', ')||'–'),act);return r}))}
@@ -335,40 +337,141 @@ async function loadBench(){
         +tile('Right document ranked first',pct(100*demo.retrieval['hit@1']),true)}
   }catch{}}
 
-/* ---------- ask ---------- */
-const SUGGEST=['What is this document about?','What documents do I have?','How many days of annual leave do employees get?'];
-SUGGEST.forEach(s=>{const c=el('button','pill chip',s);c.onclick=()=>{$('q').value=s;ask()};$('chips').append(c)});
+
+/* ---------- views ---------- */
+function show(view){
+  if(view==='admin'&&!(me&&me.is_admin))view='documents';
+  document.querySelectorAll('.view').forEach(v=>v.hidden=v.id!=='view-'+view);
+  document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.view===(view==='chat'?'documents':view)));
+  if(view==='admin'){loadStats();loadUsers()}
+  if(view==='documents')loadDocs();
+  if(view==='history')loadHistory()}
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>show(b.dataset.view));
+async function health(){try{const h=await api('/api/health');$('health').innerHTML='<span class="dot"></span>'+(h.llm?'online':'online, without AI writing')}
+  catch{$('health').innerHTML='<span class="dot off"></span>offline'}}
+const day=s=>s?new Date(s.replace(' ','T')+'Z').toLocaleString([], {dateStyle:'medium',timeStyle:'short'}):'';
+const audience=x=>x.public?'everyone':x.groups;
+
+/* ---------- documents ---------- */
+async function loadDocs(){
+  const mine=session;
+  try{const d=await api('/api/documents');if(mine!==session)return;const b=$('docs');b.replaceChildren();
+    d.forEach(x=>{const r=el('tr'),name=el('td'),act=el('td');
+      const open=el('button','open',x.title);open.onclick=()=>openChat({id:x.id,title:x.title});name.append(open);
+      if(me.is_admin)act.append(confirmButton('Delete',async()=>{try{await api('/api/documents/'+x.id,{method:'DELETE'});$('upmsg').textContent='Deleted '+x.title+'.';loadDocs()}catch(e){$('upmsg').textContent=say(e)}}));
+      r.append(name,el('td','',audience(x)),el('td','',day(x.created)),act);b.append(r)});
+    $('docsEmpty').hidden=!!d.length;$('askAll').disabled=!d.length}
+  catch(e){$('upmsg').textContent=say(e)}}
+async function added(request){
+  $('upmsg').textContent='Reading…';
+  try{const d=await request();$('upmsg').textContent='';openChat({id:d.doc_id,title:d.title},null,
+      d.duplicate?'This document was already there.':'Added. Ask anything about it.')}
+  catch(e){$('upmsg').textContent=say(e)}}
+$('upload').onclick=()=>{const f=$('file').files[0];if(!f){$('upmsg').textContent='Choose a file first.';return}
+  const fd=new FormData();fd.append('file',f);fd.append('groups',$('groups').value);added(()=>api('/api/documents',{method:'POST',body:fd}))};
+$('addUrl').onclick=()=>{const url=$('url').value.trim();if(!url){$('upmsg').textContent='Paste a web address first.';return}
+  added(()=>api('/api/documents/url',{method:'POST',headers:JSONH,body:JSON.stringify({url,groups:list($('groups').value)})}))};
+$('askAll').onclick=()=>openChat(null);
+$('back').onclick=()=>show('documents');
+
+/* ---------- one conversation, about one document or all of them ---------- */
+function openChat(doc,convId,note){
+  openDoc=doc;conv=null;$('chat').replaceChildren();$('askNote').textContent='';$('q').value='';
+  $('chatTitle').textContent=doc?doc.title:'All documents';
+  $('q').placeholder=doc?'Ask about this document':'Ask about your documents';
+  $('chips').replaceChildren(...(doc?['What is this document about?','Summarize it']:['What documents do I have?','How many days of annual leave do employees get?']).map(s=>{
+    const c=el('button','pill chip',s);c.onclick=()=>{$('q').value=s;ask()};return c}));
+  if(note)$('chat').append(el('div','msg bot',note));
+  show('chat');loadPast();if(convId)resume(convId)}
+function pastItem(c,withDocument){
+  const row=el('div','inline');const b=el('button','past');b.style.flex='1';
+  b.append(el('span','',c.title),el('small','',(withDocument?(c.document||'All documents')+' · ':'')+day(c.updated)));
+  b.onclick=()=>openChat(c.document_id?{id:c.document_id,title:c.document}:null,c.id);
+  row.append(b,confirmButton('Delete',async()=>{try{await api('/api/conversations/'+c.id,{method:'DELETE'});if(conv===c.id){conv=null;$('chat').replaceChildren()}
+    row.remove()}catch(e){b.append(el('small','err',say(e)))}}));return row}
+async function loadPast(){
+  const mine=session,doc=openDoc;
+  try{let c=await api('/api/conversations'+(doc?'?document_id='+doc.id:''));if(mine!==session||doc!==openDoc)return;
+    if(!doc)c=c.filter(x=>!x.document_id);
+    $('pastHere').replaceChildren(...(c.length?c.slice(0,8).map(x=>pastItem(x,false)):[el('div','note','None yet.')]))}catch{}}
+async function resume(id){
+  const mine=session;
+  try{const d=await api('/api/conversations/'+id);if(mine!==session)return;conv=d.id;$('chat').replaceChildren();
+    d.messages.forEach(m=>{if(m.role==='user'){$('chat').append(el('div','msg user',m.content));return}
+      const bot=el('div','msg bot',m.content);render(bot,m.meta);$('chat').append(bot)});
+    $('chat').scrollTop=$('chat').scrollHeight}
+  catch(e){$('askNote').textContent=say(e)}}
+async function loadHistory(){
+  const mine=session;
+  try{const [c,d]=await Promise.all([api('/api/conversations'),api('/api/documents')]);if(mine!==session)return;
+    $('allConvs').replaceChildren(...(c.length?c.map(x=>pastItem(x,true)):[el('div','note','No conversations yet. Open a document and ask a question.')]));
+    $('docHistory').replaceChildren(...d.map(x=>{const r=el('tr'),name=el('td'),open=el('button','open',x.title);open.onclick=()=>openChat({id:x.id,title:x.title});name.append(open);
+      r.append(name,el('td','',day(x.created)),el('td','',audience(x)));return r}))}
+  catch(e){$('allConvs').replaceChildren(el('div','err',say(e)))}}
+
+/* what sits under an answer: used for new answers and for ones reopened from history */
+function render(bot,d){
+  if(d.abstained===undefined)return;
+  const meta=el('div','meta');
+  if(!d.abstained)meta.append(el('span','pill '+(d.flagged?'amber':'green'),d.flagged?'Check the sources':Math.round(d.grounded*100)+'% backed by sources'));
+  else meta.append(el('span','pill','Not found'));
+  if(d.timings)meta.append(el('span','pill',(d.timings.total_ms/1000).toFixed(1)+' s'));
+  bot.append(meta);
+  if(d.flagged)bot.append(el('div','err','Part of this answer may not be in the sources. Please check them.'));
+  const seen=new Set();
+  (d.citations||[]).forEach(c=>{if(seen.has(c.n))return;seen.add(c.n);
+    const k=el('div','cite');k.append(el('b','','['+c.n+'] '+c.title+(c.page?' · p.'+c.page:'')+(c.section?' · '+c.section:'')),el('div','',c.snippet.slice(0,170)+(c.snippet.length>170?'…':'')));bot.append(k)})}
 async function ask(){
   const q=$('q').value.trim();if(!q)return;$('q').value='';
-  const chat=$('chat');chat.append(el('div','msg user',q));const bot=el('div','msg bot','Looking…');chat.append(bot);chat.scrollTop=chat.scrollHeight;
-  try{const d=await api('/api/chat',{method:'POST',headers:JSONH,body:JSON.stringify({question:q,conversation_id:conv})});
-    conv=d.conversation_id;bot.textContent=d.answer;
-    const meta=el('div','meta');
-    if(d.intent==='overview')meta.append(el('span','pill blue','Summary'));
-    if(!d.abstained)meta.append(el('span','pill '+(d.flagged?'amber':'green'),d.flagged?'Check the sources':Math.round(d.grounded*100)+'% backed by sources'));
-    else meta.append(el('span','pill','Not found in your documents'));
-    meta.append(el('span','pill',(d.timings.total_ms/1000).toFixed(1)+' s'));
-    bot.append(meta);
-    if(d.flagged)bot.append(el('div','err','Part of this answer may not be in the sources. Please check them.'));
-    const seen=new Set();
-    d.citations.forEach(c=>{if(seen.has(c.n))return;seen.add(c.n);
-      const k=el('div','cite');k.append(el('b','','['+c.n+'] '+c.title+(c.page?' · p.'+c.page:'')+(c.section?' · '+c.section:'')),el('div','',c.snippet.slice(0,170)+(c.snippet.length>170?'…':'')));bot.append(k)});
+  const mine=session,chat=$('chat'),doc=openDoc;
+  chat.append(el('div','msg user',q));const bot=el('div','msg bot','Looking…');chat.append(bot);chat.scrollTop=chat.scrollHeight;
+  try{const d=await api('/api/chat',{method:'POST',headers:JSONH,body:JSON.stringify({question:q,conversation_id:conv,document_id:doc?doc.id:null})});
+    if(mine!==session||!bot.isConnected)return;   // signed out or moved to another document while waiting
+    conv=d.conversation_id;bot.textContent=d.answer;render(bot,d);
     const fb=el('div','fb'),buttons=[['Helpful',1],['Not helpful',-1]].map(([t,v])=>{const b=el('button','',t);
       b.onclick=()=>api('/api/feedback',{method:'POST',headers:JSONH,body:JSON.stringify({query_id:d.query_id,rating:v})}).then(()=>{buttons.forEach(x=>x.textContent=x.textContent.replace('✓ ',''));b.textContent='✓ '+t});return b});
-    fb.append(...buttons);bot.append(fb)
+    fb.append(...buttons);bot.append(fb);loadPast()
   }catch(e){bot.textContent=say(e)}
   chat.scrollTop=chat.scrollHeight}
 
-/* ---------- sign in ---------- */
-async function signIn(){
-  me=null;try{me=await api('/api/me')}catch(e){$('askNote').textContent=say(e)}
-  $('adminTab').hidden=!(me&&me.is_admin);
-  show('ask');if(me)loadDocs();else{$('docs').replaceChildren();$('docsEmpty').hidden=false}}
-$('key').value=key();
-$('save').onclick=()=>{localStorage.setItem('kp_key',$('key').value.trim());conv=null;$('chat').replaceChildren();$('secret').hidden=true;$('askNote').textContent='';signIn()};
+/* ---------- sign in and out ---------- */
+function pickRole(role){wanted=role;$('asAdmin').classList.toggle('on',role==='admin');$('asEmployee').classList.toggle('on',role==='employee');
+  $('loginMsg').textContent='';$('loginHint').textContent=role==='admin'?'The admin is the person who set this up.':'Your admin gives you a sign-in link or an access key.'}
+$('asAdmin').onclick=()=>pickRole('admin');$('asEmployee').onclick=()=>pickRole('employee');
+function signOut(message){
+  session++;me=null;conv=null;openDoc=null;localStorage.removeItem('kp_key');
+  ['chat','docs','users','allConvs','docHistory','pastHere','secret','unList','chips'].forEach(i=>$(i).replaceChildren());
+  $('secret').hidden=true;$('adminTab').hidden=true;['key','q','url','groups','uName','uGroups','file'].forEach(i=>$(i).value='');
+  $('upmsg').textContent=$('askNote').textContent=$('userMsg').textContent='';
+  $('app').hidden=true;$('loginScreen').hidden=false;$('loginMsg').textContent=message||''}
+function enter(){
+  $('loginScreen').hidden=true;$('app').hidden=false;$('key').value='';
+  $('adminTab').hidden=!me.is_admin;$('who').textContent=me.name+' · '+(me.is_admin?'admin':'employee');
+  const g=$('groups');
+  if(me.is_admin){g.placeholder='Who can see it: group names separated by commas (empty = everyone)';g.value=''}
+  else{g.placeholder='Which of your groups can see it';g.value=me.groups.join(', ')}
+  $('addCard').hidden=!me.is_admin&&!me.groups.length;
+  show('documents');loadBench()}
+async function signIn(accessKey,role){
+  const mine=++session;
+  localStorage.setItem('kp_key',accessKey);
+  try{const who=await api('/api/me');if(mine!==session)return;
+    if(role&&role!==(who.is_admin?'admin':'employee')){signOut(who.is_admin?'This key belongs to an admin. Choose Admin.':'This key belongs to an employee. Choose Employee.');return}
+    me=who;enter()}
+  catch(e){signOut(say(e))}}
+$('loginForm').onsubmit=e=>{e.preventDefault();const k=$('key').value.trim();if(!k){$('loginMsg').textContent='Enter your access key.';return}signIn(k,wanted)};
+$('signOut').onclick=()=>signOut();
 $('ask').onclick=ask;$('q').onkeydown=e=>{if(e.key==='Enter')ask()};
-$('clear').onclick=()=>{conv=null;$('chat').replaceChildren()};
+$('clear').onclick=()=>openChat(openDoc);
 $('refresh').onclick=()=>{loadStats();loadUsers()};
-loadBench();health();if(key())signIn();
+
+/* a sign-in link carries the key after #, which the browser never sends to the server */
+function start(){
+  const invited=new URLSearchParams(location.hash.slice(1)).get('key');
+  if(invited){history.replaceState(null,'',location.pathname);session++;pickRole('employee');signIn(invited);return}
+  pickRole('admin');
+  if(key())signIn(key());else $('loginScreen').hidden=false}
+window.addEventListener('hashchange',start);
+start();health();
 setInterval(health,20000);
 </script></body></html>
