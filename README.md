@@ -93,6 +93,16 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --port 8000             # UI at http://127.0.0.1:8000
 ```
 
+To try it with sample data and five users with different permissions:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\seed_demo.py      # writes data\demo\DEMO_KEYS.txt (local, git-ignored)
+$env:RAG_DATA = "$PWD\data\demo"; .\.venv\Scripts\python.exe -m uvicorn app.main:app --port 8000
+```
+
+Open http://127.0.0.1:8000, paste a user's key, and ask. Try "What is the total budget for 2027?" as `alice`
+(finance, answered with a citation) and as `dave` (no access, refused).
+
 Models download on first use into `models/` (about 65 MB). Note: the embedder is `BAAI/bge-small-en-v1.5`
 (384-dim); fastembed serves it as the quantised ONNX build `Qdrant/bge-small-en-v1.5-onnx-Q`, which is what
 the numbers above were measured with.
